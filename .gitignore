@@ -1,0 +1,10 @@
+.*
+!.gitignore
+!.gitattributes
+!.gitkeep
+!.editorconfig
+!.github
+!.mvn
+target
+*.log
+*.iml

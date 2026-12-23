@@ -2,6 +2,7 @@ package org.fuin.provewalk.core;
 
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 /** What a module sees of the run it takes part in. */
 public final class Context {
@@ -18,14 +19,18 @@ public final class Context {
 
     private final BiConsumer<String, String> resultSaver;
 
+    private final Consumer<Checkpoint.Resource> register;
+
     Context(Call call, Map<String, String> earlierResults, Bindings bindings, Bindings.OpenSurfaces surfaces,
-            Timeline timeline, BiConsumer<String, String> resultSaver) {
+            Timeline timeline, BiConsumer<String, String> resultSaver,
+            Consumer<Checkpoint.Resource> register) {
         this.call = call;
         this.earlierResults = Map.copyOf(earlierResults);
         this.bindings = bindings;
         this.surfaces = surfaces;
         this.timeline = timeline;
         this.resultSaver = resultSaver;
+        this.register = register;
     }
 
     /** Returns the value the journey gives to a parameter of this module. */
@@ -57,6 +62,16 @@ public final class Context {
             throw new IllegalStateException("An earlier module already saved the result \"" + name + "\"");
         }
         resultSaver.accept(name, value);
+    }
+
+    /**
+     * Registers something the module is about to create, so that it can be removed after the run. It is written to the
+     * checkpoint at once: call this before creating it, and only after the entry has shown that it does not exist.
+     */
+    public void creates(String type, String name) {
+        // An unknown type must fail now and not when somebody cleans up.
+        bindings.cleaner(type);
+        register.accept(new Checkpoint.Resource(type, name));
     }
 
     /** Returns the reader for independently verifying state. */

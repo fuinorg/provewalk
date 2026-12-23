@@ -58,17 +58,23 @@ While a module runs, `current` takes the place of `stopped`. It contains the mod
 so far. The `phase` is saved before the runner enters it, and a result is saved at once. After a crash, the runner
 therefore knows whether an action may already have happened and what it created.
 
-Each run has its own directory with `checkpoint.json` and `timeline.jsonl`.
+The checkpoint also names the feature file, what the run created, and whether it was resumed.
+
+Each run has its own directory with `checkpoint.json` and `timeline.jsonl`. A lock in it prevents a run that is still
+active from being resumed or cleaned up. The same holds while a process that the run started is alive, because it can
+outlive a crashed runner.
 
 ## 4. Resuming after a fix
 
 1. **Install only what changed.** The environment is not reset. If installing a build restarts a service, the report
    says so.
 2. **Recheck completed work.** The runner reads the lasting outcomes of all completed modules again. If one no longer
-   holds, the run resumes from that module.
+   holds, the run resumes from that module. The environment is never rebuilt: if a lasting outcome of an environment
+   module is gone, the runner refuses to resume until it is restored.
 3. **Do not repeat a completed action.** If the stopped module may already have acted, the runner checks its outcome
-   first. If the outcome holds, the module passes without acting again. If the result is unclear and the action is not
-   safe to repeat, the runner stops and asks for a decision.
+   first. If the outcome holds, the module passes without acting again. If it does not hold, only a module that declares
+   itself repeatable acts again, and only if its entry holds. Otherwise the runner stops and asks for a decision: complete
+   the action by hand and resume, or clean up and start over.
 4. **Continue at the stopped module** in repair mode, using saved results from earlier modules.
 5. **Rewind when a time-bound entry is gone.** The module names the module to return to, and everything from there
    runs again. Each module may trigger only one rewind per run. A second one stops the run and prevents an endless

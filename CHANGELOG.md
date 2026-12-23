@@ -6,3 +6,4 @@ Release notes for Provewalk.
 
 - Initial project setup
 - Core: module contract, journey validation, runner, checkpoint, and timeline
+- CLI surface, and the `provewalk` command with `check`, `run`, `resume`, and `clean`

@@ -9,10 +9,11 @@ import java.util.Optional;
  *
  * @param files Directory of the run.
  * @param variant The variant that ran.
- * @param passed Modules that passed, in order.
+ * @param resumed Whether the run was resumed. Such a run is not a clean run.
+ * @param passed Modules that passed since the run began or was resumed, in order.
  * @param stop Why the run stopped, or empty if all modules passed.
  */
-public record RunResult(RunFiles files, Variant variant, List<Passed> passed, Optional<Stop> stop) {
+public record RunResult(RunFiles files, Variant variant, boolean resumed, List<Passed> passed, Optional<Stop> stop) {
 
     /** Copies the list. */
     public RunResult {

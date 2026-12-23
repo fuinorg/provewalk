@@ -13,12 +13,23 @@ public interface Module {
         return ModuleKind.ACTION;
     }
 
+    /**
+     * Whether the action may be carried out again after a stop that left its outcome unfulfilled, as long as the entry
+     * holds. By default a resumed run asks for a decision instead.
+     */
+    default boolean repeatable() {
+        return false;
+    }
+
     /** The state the module needs before it can act. It is read, never assumed. */
     Entry entry(Context context) throws Exception;
 
     /** The one thing the module does. Modules that only wait do nothing here. */
     void act(Context context) throws Exception;
 
-    /** What must be true after the action. Called once, after {@link #act(Context)} has returned. */
+    /**
+     * What must be true after the action. Called after {@link #act(Context)} has returned, and again in a resumed run,
+     * where the action may not have happened.
+     */
     Outcome outcome(Context context) throws Exception;
 }

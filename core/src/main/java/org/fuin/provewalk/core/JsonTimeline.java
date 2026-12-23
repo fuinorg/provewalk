@@ -6,11 +6,15 @@ import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
-/** Writes one JSON object per line. Surfaces may record from any thread. */
+/**
+ * Writes one JSON object per line. Surfaces may record from any thread. A resumed run adds to the file, and its times
+ * begin at zero again.
+ */
 final class JsonTimeline implements Timeline, AutoCloseable {
 
     private static final Set<String> RESERVED = Set.of("at", "module", "event");
@@ -24,7 +28,7 @@ final class JsonTimeline implements Timeline, AutoCloseable {
     private String module = "";
 
     JsonTimeline(Path file, Ticker ticker) throws IOException {
-        this.writer = Files.newBufferedWriter(file);
+        this.writer = Files.newBufferedWriter(file, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         this.ticker = ticker;
         this.start = ticker.nanos();
     }

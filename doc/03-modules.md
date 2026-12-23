@@ -9,7 +9,8 @@
 | **Action** | One meaningful action by one person on one surface |
 | **Outcome** | Verified with a time limit; at least one check is required |
 | **Results** | Named values for later modules, such as an ID or a URL; saved in the checkpoint |
-| **Created resources** | Registered for cleanup at the end of the run |
+| **Created resources** | Registered for cleanup before they are created |
+| **Repeatable** | Whether a resumed run may act again when the outcome is missing and the entry holds; by default it may not |
 | **Time-bound entry** | If the entry exists only for a while, the module names the module to rewind to when it is gone |
 
 ## 2. Kinds of modules

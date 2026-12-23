@@ -10,5 +10,8 @@ public enum RunStatus {
     STOPPED,
 
     /** All modules passed. */
-    PASSED
+    PASSED,
+
+    /** Everything the run created was removed. */
+    CLEANED
 }

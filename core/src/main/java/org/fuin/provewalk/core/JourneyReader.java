@@ -73,7 +73,7 @@ public final class JourneyReader {
         final String id = fileName.endsWith(EXTENSION)
                 ? fileName.substring(0, fileName.length() - EXTENSION.length())
                 : fileName;
-        return new Journey(id, content.getName(), variants);
+        return new Journey(id, file, content.getName(), variants);
     }
 
     private static void refuse(Path file, Set<Problem> problems) throws InvalidJourneyException {

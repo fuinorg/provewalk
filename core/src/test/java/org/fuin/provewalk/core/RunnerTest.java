@@ -158,7 +158,7 @@ class RunnerTest {
         final Variant variant = new Variant(Map.of(), List.of(call, call));
 
         final RunResult result = sample.runner(directory, RunListener.NONE)
-                .run(new Journey("j", "J", List.of(variant)), variant);
+                .run(new Journey("j", Path.of("j.feature"), "J", List.of(variant)), variant);
 
         assertThat(result.passed()).hasSize(1);
         assertThat(result.stop().orElseThrow().reason()).contains("already saved the result \"id\"");
@@ -171,7 +171,7 @@ class RunnerTest {
 
     private RunResult play(Action action) throws Exception {
         final Variant variant = new Variant(Map.of(), List.of(call(action)));
-        return sample.runner(directory, RunListener.NONE).run(new Journey("j", "J", List.of(variant)), variant);
+        return sample.runner(directory, RunListener.NONE).run(new Journey("j", Path.of("j.feature"), "J", List.of(variant)), variant);
     }
 
     private static Call call(Action action) {

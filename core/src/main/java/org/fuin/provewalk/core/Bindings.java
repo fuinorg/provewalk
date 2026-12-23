@@ -8,7 +8,7 @@ import java.util.TreeSet;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
-/** The readers and surface implementations that are available to modules. */
+/** The readers, surface implementations, and cleaners that are available to modules. */
 public final class Bindings {
 
     private record SurfaceKey(Class<?> type, String name) {
@@ -18,9 +18,12 @@ public final class Bindings {
 
     private final Map<SurfaceKey, Function<Timeline, ?>> surfaces;
 
+    private final Map<String, Cleaner> cleaners;
+
     private Bindings(Builder builder) {
         this.readers = Map.copyOf(builder.readers);
         this.surfaces = Map.copyOf(builder.surfaces);
+        this.cleaners = Map.copyOf(builder.cleaners);
     }
 
     /** Starts with no readers and no surfaces. */
@@ -41,6 +44,14 @@ public final class Bindings {
             throw new IllegalStateException("No reader is bound for " + type.getName());
         }
         return type.cast(reader);
+    }
+
+    Cleaner cleaner(String type) {
+        final Cleaner cleaner = cleaners.get(type);
+        if (cleaner == null) {
+            throw new IllegalStateException("No cleaner is bound for \"" + type + "\"");
+        }
+        return cleaner;
     }
 
     /** Opens the surfaces of one run. */
@@ -74,12 +85,14 @@ public final class Bindings {
         }
     }
 
-    /** Collects readers and surfaces. */
+    /** Collects readers, surfaces, and cleaners. */
     public static final class Builder {
 
         private final Map<Class<?>, Object> readers = new LinkedHashMap<>();
 
         private final Map<SurfaceKey, Function<Timeline, ?>> surfaces = new LinkedHashMap<>();
+
+        private final Map<String, Cleaner> cleaners = new LinkedHashMap<>();
 
         private Builder() {
         }
@@ -102,6 +115,14 @@ public final class Bindings {
         public <T> Builder surface(String name, Class<T> type, Function<Timeline, ? extends T> factory) {
             if (surfaces.putIfAbsent(new SurfaceKey(type, name), factory) != null) {
                 throw new IllegalArgumentException("Surface \"" + name + "\" is already bound: " + type.getName());
+            }
+            return this;
+        }
+
+        /** Binds what removes resources of a type that modules register with {@link Context#creates}. */
+        public Builder cleaner(String type, Cleaner cleaner) {
+            if (cleaners.putIfAbsent(type, cleaner) != null) {
+                throw new IllegalArgumentException("Cleaner is already bound: " + type);
             }
             return this;
         }

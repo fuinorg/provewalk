@@ -17,12 +17,20 @@ public interface RunListener {
     default void moduleStarted(Call call) {
     }
 
+    /** A resumed run decided how to treat a module that ran before. */
+    default void moduleRechecked(Call call, String decision) {
+    }
+
     /** A module is still waiting for its outcome. Called about once a minute. */
     default void moduleWaiting(Call call, String reason, Duration elapsed) {
     }
 
     /** A module passed. */
     default void modulePassed(Call call, Duration duration) {
+    }
+
+    /** Something a run created was removed. */
+    default void removed(Checkpoint.Resource resource) {
     }
 
     /** A run ended, passed or stopped. */

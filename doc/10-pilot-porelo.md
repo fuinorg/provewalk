@@ -161,7 +161,7 @@ steps of P1.
 | Question | Source |
 |---|---|
 | Is the repository in `default`? | `porelo project default list --json` |
-| Is the task running? | `porelo task status --json` |
+| Is the task running? | `porelo task list --json` |
 | Which commit waits at the gate? | Git: `refs/porelo/incoming/<task>` in the repository's gate mirror |
 | What does the commit change? | Git: comparison with the initial commit |
 | What has reached `origin`? | Git: branches of the bare repository |

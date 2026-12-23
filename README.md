@@ -10,9 +10,9 @@ instead of starting over. The same journeys can be turned into narrated videos t
 [![Java Maven Build](https://github.com/fuinorg/provewalk/actions/workflows/maven.yml/badge.svg)](https://github.com/fuinorg/provewalk/actions/workflows/maven.yml)
 [![LGPLv3 License](https://img.shields.io/badge/license-LGPLv3-blue.svg)](LICENSE)
 
-**Status:** early development. The core validates journeys, runs them, and writes checkpoints and timelines. There is
-no command, surface, or resume yet. The documents below describe the target. [Chapter 07](doc/07-architecture.md)
-states which building blocks have been tried in prototypes.
+**Status:** early development. The `provewalk` command validates, runs, and resumes journeys on one machine through the
+`cli` surface, writes checkpoints and timelines, and removes what a run created. There is no video yet. The documents below describe
+the target. [Chapter 07](doc/07-architecture.md) states which building blocks have been tried in prototypes.
 
 ## The idea in brief
 
@@ -67,6 +67,11 @@ Requires JDK 25. The libraries run on Java 21 or later.
 | Module | Artifact | Content |
 |---|---|---|
 | `core` | `org.fuin.provewalk:provewalk-core` | Module contract, runner, checkpoint, timeline, report, cleanup |
+| `surface-cli` | `org.fuin.provewalk:provewalk-surface-cli` | Runs commands and records them in the timeline |
+| `cli` | `org.fuin.provewalk:provewalk-cli` | The `provewalk` command |
+
+A project contributes its modules, readers, and surfaces through an implementation of `org.fuin.provewalk.core.Project`
+that is registered as a `ServiceLoader` service.
 
 ## License
 

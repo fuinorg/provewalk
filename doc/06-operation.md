@@ -46,7 +46,8 @@ visible in the report, but its failures do not fail the run. Quarantine ends aut
 
 ## 4. Cleanup
 
-- Modules register every resource when they create it. `provewalk clean` removes them in reverse order.
+- Modules register every resource before they create it. `provewalk clean` removes them in reverse order. What cannot be
+  removed stays registered, so that cleaning up can be repeated.
 - Resources outside the machines, such as repositories or accounts, carry the run ID in their names.
 - A separate cleanup job removes expired resources, even if a run crashed. It deletes only resources that carry
   Provewalk's marker.

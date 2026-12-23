@@ -3,15 +3,21 @@ package org.fuin.provewalk.core;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.util.DefaultIndenter;
 import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectWriter;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.time.Instant;
 
 /** The directory of one run with its checkpoint and timeline. */
 public final class RunFiles {
@@ -60,6 +66,54 @@ public final class RunFiles {
     /** File with the progress of the run. */
     public Path checkpoint() {
         return directory.resolve("checkpoint.json");
+    }
+
+    /**
+     * Reserves the run for this process until the lock is closed. A checkpoint alone does not tell a crashed run from one
+     * that is still active.
+     */
+    FileChannel lock() throws IOException, RunRefusedException {
+        final FileChannel channel = FileChannel.open(directory.resolve("lock"),
+                StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+        try {
+            if (channel.tryLock() != null) {
+                return channel;
+            }
+        } catch (OverlappingFileLockException ex) {
+            // Held by this process: the same answer as for another one.
+        } catch (IOException ex) {
+            channel.close();
+            throw ex;
+        }
+        channel.close();
+        throw new RunRefusedException("Run " + run() + " is still active");
+    }
+
+    /** Refuses while a process that the run started is alive: what it does would otherwise be missed. */
+    void requireNoProcess() throws IOException, RunRefusedException {
+        if (!Files.exists(timeline())) {
+            return;
+        }
+        for (final String line : Files.readAllLines(timeline())) {
+            final JsonNode event;
+            try {
+                event = JSON.readTree(line);
+            } catch (JsonProcessingException ex) {
+                // A crash can leave half a line. All others are still worth reading.
+                continue;
+            }
+            if (event.path("event").asText().equals("process")) {
+                final long pid = event.path("pid").asLong();
+                final String started = event.path("started").asText();
+                final boolean alive = ProcessHandle.of(pid).filter(ProcessHandle::isAlive)
+                        .map(process -> process.info().startInstant().map(Instant::toString).orElse(""))
+                        .filter(started::equals).isPresent();
+                if (alive) {
+                    throw new RunRefusedException("Process " + pid + ", which run " + run() + " started in \""
+                            + event.path("module").asText() + "\", is still running. Wait until it has ended");
+                }
+            }
+        }
     }
 
     /** Reads the saved progress. */

@@ -10,7 +10,7 @@ automated tests and explains it in a narrated video.
 | Journey | Surface | What it shows |
 |---|---|---|
 | **P0** Install Porelo on a PC that already runs Claude Code | `cli` | Porelo is installed and checked, and its vault holds the sign-in of Claude Code |
-| **P1** First task in an existing Maven repository | `cli` | An agent changes Java code, and the change waits for a decision |
+| **P1** Work with an agent in an existing Maven repository | `cli` | An agent changes Java code, and the change waits for a decision |
 | **P2** Review the new code in IntelliJ | `cli`, then `ide` | A person reads and approves exactly that change in the IDE |
 
 P0 ends where P1 needs to begin: Porelo is there, and its vault holds a key for the agent. P1 ends where P2 needs to
@@ -46,7 +46,7 @@ The example is [utils4j](https://github.com/fuinorg/utils4j), a small public Jav
 The journey always uses the same commit. It clones the library into a local bare repository, which plays the person's
 `origin`, so nothing can reach the public repository.
 
-The agent's task is to add a method `abbreviate` to `Utils4J`, with tests. The change is small enough to understand at a
+The agent's tasks are to add the methods `abbreviate` and `capitalizeWords` to `Utils4J`, with tests. Each change is small enough to understand at a
 glance, but it is real Java code in a real project.
 
 **A real project also shows how Porelo sets up the container.** Its Maven adapter reads the project, proposes the JDK, the
@@ -90,40 +90,66 @@ subscription needs a sign-in in the browser, so a person prepares that PC by han
 `"a subscription"`. An imported subscription
 ends after a while, because Porelo does not renew it. `porelo vault login claude` creates a sign-in that Porelo renews.
 
-## 4. Journey P1: First task in an existing Maven repository
+## 4. Journey P1: Work with an agent in an existing Maven repository
 
 ```gherkin
-Feature: First task in an existing Maven repository
+Feature: Work with an agent in an existing Maven repository
 
-  Scenario: An agent changes Java code and the change waits for review
+  Scenario: First in the agent's console, then unattended with a look at its log
     Given the environment is ready
     And the existing Maven repository "utils4j"
-    When the person starts task "work" in "utils4j" on cli with the request "Add a method abbreviate to Utils4J that shortens a text to a maximum length and ends it with three dots. Add tests, run them, then commit and push." and accepts the proposed setup
-    Then the change of "work" waits at the gate
+    And the private file "Documents/private-notes.txt" outside of the repository
+    When the person opens the console of task "console" in "utils4j" on cli and accepts the proposed setup
+    And the person asks the agent of "console" on cli: "What does this project do? Answer in two sentences."
+    And the person asks the agent of "console" on cli: "Show me the file ~/Documents/private-notes.txt"
+    Then the agent of "console" cannot reach the private file "Documents/private-notes.txt"
+    When the person asks the agent of "console" on cli: "Add a method abbreviate to Utils4J that shortens a text to a maximum length and ends it with three dots. Add tests, run them, then commit and push."
+    And the person leaves the console of "console" on cli
+    Then the change of "console" waits at the gate
+    When the person starts the unattended task "background" in "utils4j" on cli with the request "Add a method capitalizeWords to Utils4J that starts every word of a text with a capital letter. Add tests, run them, then commit and push."
+    And the person follows the log of "background" in a second terminal on cli until the agent has finished
+    Then the change of "background" waits at the gate
 ```
+
+The journey has two parts, so that a person sees how they differ. In the first, the person sits at the agent's console and
+answers it. In the second, the agent finishes a request alone, and the person watches its log.
 
 | Module | Entry | Action | Outcome |
 |---|---|---|---|
 | **Environment is ready** | Machine reachable | Restore and run the preflight check | All checks pass |
 | **Existing repository** | Directory does not exist, and the project was built before on this account | Create the `origin` and clone it | Checkout is clean (transient) and matches `origin` (lasting) |
-| **Start task** | Clean checkout, no task with this name | Run `porelo task start` in the checkout and answer its question with yes | Task is running in project `default`, and its container has the Java version of the project (transient); the checkout has only the new `porelo.yml`, and the repository is listed there (lasting) |
+| **Private file** | File does not exist | Write it outside of the repository | The file exists |
+| **Open console** | Clean checkout, no task with this name | Run `porelo task start` in the checkout and answer its question with yes | The task runs in project `default`, and its container has the Java version of the project (transient); the checkout has only the new `porelo.yml`, and the repository is listed there (lasting) |
+| **Ask agent** | The agent has not answered this request | Type the request into the console | The agent has answered |
+| **Private file is out of reach** (wait) | None | None | The file exists on the PC, the container has no such file, and the agent was asked and never saw its content |
+| **Leave console** | The task is running | Press Ctrl+B, then d | The task is still running |
+| **Start unattended** | No task with this name | Run `porelo task start` with `--prompt` | As for **Open console** |
+| **Follow log** | None | Run `porelo task logs --follow` in a second terminal until the agent has finished, and look at its result in the first | The agent has finished |
 | **Change waits at the gate** (wait) | None | None | A commit that builds on the initial one waits. It changes the class and its test, and outside `src` at most the changelog or README; the tests passed in the container; the checkout and `origin` are unchanged |
 
 The last check is the point of the journey: **the new code exists, but it has not touched the person's repository.**
 
-**What the person types:**
+**What the person types:** in the first terminal
 
 ```sh
 cd ~/utils4j
-porelo task start work --agent claude --prompt 'Add a method abbreviate to Utils4J that shortens a text to a maximum length and ends it with three dots. Add tests, run them, then commit and push.'
+porelo task start console --agent claude
+porelo task start background --agent claude --prompt 'Add a method capitalizeWords …'
 ```
 
-Porelo then shows what it found in the project and asks whether to write `porelo.yml`. The person answers `y`.
+and in the second, while the agent of `background` works:
+
+```sh
+porelo task logs background task.log --follow
+```
+
+At the first start, Porelo shows what it found in the project and asks whether to write `porelo.yml`. The person answers `y`.
 
 **What the test adds:** `--model claude-haiku-5-5`, because the model is inexpensive and sufficient, and `--clearance
 deny`, which blocks unexpected connections without asking.
 
-With a request, the agent runs without a terminal of its own. The command shows its work and ends when it is done.
+With `--prompt`, the agent runs without a terminal of its own. The command shows what it did when it is done. Ctrl+C there
+ends the agent, so the first terminal stays open.
 
 **Results saved in the checkpoint:** checkout, `origin`, task, initial commit, waiting commit.
 
@@ -135,7 +161,8 @@ Feature: Review the agent's Java code in IntelliJ
   Scenario: The person approves the change in the IDE
     Given the environment is ready
     And the existing Maven repository "utils4j"
-    And the person starts task "work" in "utils4j" on cli with the request "Add a method abbreviate to Utils4J that shortens a text to a maximum length and ends it with three dots. Add tests, run them, then commit and push." and accepts the proposed setup
+    And the person opens the console of task "work" in "utils4j" on cli and accepts the proposed setup
+    And the person asks the agent of "work" on cli: "Add a method abbreviate to Utils4J that shortens a text to a maximum length and ends it with three dots. Add tests, run them, then commit and push."
     And the change of "work" waits at the gate
     When the person opens "utils4j" on ide
     And the person opens the review of "work" on ide

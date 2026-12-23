@@ -1,6 +1,7 @@
 package org.fuin.provewalk.surface.cli;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.PrintStream;
 import java.lang.ProcessBuilder.Redirect;
 import java.nio.file.Path;
@@ -130,6 +131,16 @@ public final class VisibleTerminal {
     /** Leaves the viewer time to read what is on the screen. */
     public void read() throws InterruptedException {
         pause(pace.reading());
+    }
+
+    /** Shows what a command writes from now on. */
+    Screen show(InputStream written) {
+        return Screen.show(screen, written);
+    }
+
+    /** Shows a command that was typed before. */
+    void again(Command command) {
+        screen.print(command + "\n");
     }
 
     /** Shows the next prompt and leaves time for reading the answer. */

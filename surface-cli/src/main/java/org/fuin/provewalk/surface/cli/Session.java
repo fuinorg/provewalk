@@ -62,10 +62,12 @@ public final class Session implements AutoCloseable {
 
     private final Optional<OuterTerminal> outer;
 
+    private final Optional<Screen> screen;
+
     private int from;
 
     private Session(Command command, Path files, Process process, Optional<Timeline> timeline,
-            Optional<VisibleTerminal> terminal, Optional<OuterTerminal> outer) {
+            Optional<VisibleTerminal> terminal, Optional<OuterTerminal> outer, Optional<Screen> screen) {
         this.command = command;
         this.files = files;
         this.process = process;
@@ -73,6 +75,7 @@ public final class Session implements AutoCloseable {
         this.timeline = timeline;
         this.terminal = terminal;
         this.outer = outer;
+        this.screen = screen;
     }
 
     /** Starts the command. Its input and answers are not used. */
@@ -83,8 +86,8 @@ public final class Session implements AutoCloseable {
         final ProcessBuilder builder = new ProcessBuilder("script", "--quiet", "--return", "--flush", "--command",
                 "stty rows " + size[0] + " cols " + size[1] + "; exec " + command.quoted(),
                 files.resolve("typescript").toString())
-                .redirectOutput(terminal.map(VisibleTerminal::output).orElse(Redirect.DISCARD))
-                .redirectError(terminal.map(VisibleTerminal::output).orElse(Redirect.DISCARD));
+                .redirectOutput(terminal.isPresent() ? Redirect.PIPE : Redirect.DISCARD)
+                .redirectErrorStream(true);
         // A program at a terminal needs to know its kind, also when this process has none.
         builder.environment().putIfAbsent("TERM", "xterm-256color");
         command.directory().ifPresent(directory -> builder.directory(directory.toFile()));
@@ -99,7 +102,8 @@ public final class Session implements AutoCloseable {
         final Optional<OuterTerminal> outer = terminal.flatMap(VisibleTerminal::input).isPresent()
                 ? OuterTerminal.passOnTo(process.getOutputStream())
                 : Optional.empty();
-        return new Session(command, files, process, timeline, terminal, outer);
+        return new Session(command, files, process, timeline, terminal, outer,
+                terminal.map(visible -> visible.show(process.getInputStream())));
     }
 
     /**
@@ -203,11 +207,33 @@ public final class Session implements AutoCloseable {
         }
         timeline.ifPresent(t -> t.record("command-ended", Map.of("exitCode", process.exitValue())));
         final CommandResult result = new CommandResult(command, process.exitValue(), written(), "");
+        if (screen.isPresent()) {
+            screen.get().finish();
+        }
         close();
         if (terminal.isPresent()) {
             terminal.get().ended();
         }
         return result;
+    }
+
+    /** The viewer turns to another, empty terminal. This command goes on unseen until {@link #backTo}. */
+    public void turnAway(String note) throws InterruptedException {
+        if (terminal.isPresent()) {
+            screen.ifPresent(Screen::hide);
+            terminal.get().clear();
+            terminal.get().note(note);
+        }
+    }
+
+    /** The viewer comes back to the terminal of this command and sees all it has written. */
+    public void backTo(String note) throws InterruptedException {
+        if (terminal.isPresent()) {
+            terminal.get().clear();
+            terminal.get().note(note);
+            terminal.get().again(command);
+            screen.ifPresent(Screen::showAgain);
+        }
     }
 
     /** Whether the command is still running. */

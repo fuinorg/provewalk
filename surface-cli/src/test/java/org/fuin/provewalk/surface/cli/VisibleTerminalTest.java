@@ -71,6 +71,32 @@ class VisibleTerminalTest {
     }
 
     @Test
+    void viewerTurnsToASecondTerminalAndBack() throws Exception {
+        final Path go = home.resolve("go");
+        final Path screen = home.resolve("screen");
+        try (PrintStream out = new PrintStream(new FileOutputStream(screen.toFile(), true), true,
+                StandardCharsets.UTF_8)) {
+            final CommandLine commandLine = CommandLine.unrecorded().visibleIn(new VisibleTerminal(
+                    out, Redirect.appendTo(screen.toFile()), home, VisibleTerminal.Pace.NONE));
+            try (Session first = commandLine.open(Command.shell(
+                    "echo begin; while [ ! -e go ]; do sleep 0.1; done; echo unseen; sleep 1; echo end"))) {
+                first.await("begin");
+                first.turnAway("In a second terminal");
+                Files.createFile(go);
+                first.await("unseen");
+                commandLine.run(Command.of("echo", "second"));
+                assertThat(Files.readString(screen)).containsSubsequence("begin", "# In a second terminal", "second\n")
+                        .doesNotContain("unseen\r");
+                first.backTo("Back in the first terminal");
+                first.end();
+            }
+        }
+
+        assertThat(Files.readString(screen)).containsSubsequence("# Back in the first terminal", "echo begin; while",
+                "begin\r", "unseen\r", "end\r");
+    }
+
+    @Test
     void givesACommandTheTerminalOfThisProcessForReadingAndWriting(@TempDir Path directory) throws Exception {
         final Path typescript = directory.resolve("typescript");
         final String classPath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));

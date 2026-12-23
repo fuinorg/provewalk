@@ -1,5 +1,6 @@
 package org.fuin.provewalk.core;
 
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -59,8 +60,11 @@ public final class Bindings {
         return new OpenSurfaces(timeline);
     }
 
-    /** Creates each surface when it is first used and keeps it for the rest of the run. */
-    final class OpenSurfaces {
+    /**
+     * Creates each surface when it is first used and keeps it for the rest of the run. At its end, a surface that is
+     * {@link AutoCloseable} is closed.
+     */
+    final class OpenSurfaces implements AutoCloseable {
 
         private final Timeline timeline;
 
@@ -82,6 +86,25 @@ public final class Bindings {
                 opened.put(key, surface);
             }
             return type.cast(surface);
+        }
+
+        /** Closes every surface, also if one of them fails. */
+        @Override
+        public void close() throws IOException {
+            final IOException failed = new IOException("A surface could not be closed");
+            for (final Object surface : opened.values()) {
+                if (surface instanceof AutoCloseable closeable) {
+                    try {
+                        closeable.close();
+                    } catch (Exception ex) {
+                        failed.addSuppressed(ex);
+                    }
+                }
+            }
+            opened.clear();
+            if (failed.getSuppressed().length > 0) {
+                throw failed;
+            }
         }
     }
 
@@ -110,7 +133,8 @@ public final class Bindings {
          *
          * @param name Name used in journeys, such as {@code cli}.
          * @param type Interface through which modules act.
-         * @param factory Creates the implementation for a run. It reports what it does to the given timeline.
+         * @param factory Creates the implementation for a run. It reports what it does to the given timeline. If the
+         *     implementation is {@link AutoCloseable}, it is closed when the run ends or stops.
          */
         public <T> Builder surface(String name, Class<T> type, Function<Timeline, ? extends T> factory) {
             if (surfaces.putIfAbsent(new SurfaceKey(type, name), factory) != null) {

@@ -2,37 +2,13 @@ package org.fuin.provewalk.core;
 
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /** One run of one variant. */
 final class VariantRun {
-
-    /** Short compared with any action, and long enough not to load the product with readings. */
-    private static final Duration POLL_INTERVAL = Duration.ofMillis(250);
-
-    /** A product may fail to answer for a moment. If it fails in the same way again and again, waiting does not help. */
-    private static final int MOST_EQUAL_FAILURES = 10;
-
-    private static final Duration PROGRESS_INTERVAL = Duration.ofMinutes(1);
-
-    /** Ends the running module; never leaves this class. */
-    private static final class ModuleFailed extends Exception {
-
-        private static final long serialVersionUID = 1L;
-
-        private ModuleFailed(String reason, @Nullable Throwable cause) {
-            super(reason, cause);
-        }
-    }
 
     private final RunFiles files;
 
@@ -44,50 +20,38 @@ final class VariantRun {
 
     private final Bindings.OpenSurfaces surfaces;
 
-    private final JsonTimeline timeline;
-
     private final RunListener listener;
 
     private final Ticker ticker;
 
-    private final List<Checkpoint.Completed> completed = new ArrayList<>();
+    private final RunProgress progress;
 
-    private final Map<String, String> results = new LinkedHashMap<>();
-
-    /** A set, because a module that acts again registers the same things again. */
-    private final Set<Checkpoint.Resource> created = new LinkedHashSet<>();
-
-    private Map<String, String> ownResults = new LinkedHashMap<>();
-
-    private Phase phase = Phase.ENTRY;
+    private final Verifier verifier;
 
     private boolean interrupted;
 
-    private boolean resumed;
-
-    VariantRun(RunFiles files, Journey journey, Variant variant, Bindings bindings, JsonTimeline timeline,
-            RunListener listener, Ticker ticker) {
+    VariantRun(RunFiles files, Journey journey, Variant variant, Bindings bindings, Bindings.OpenSurfaces surfaces,
+            JsonTimeline timeline, RunListener listener, Ticker ticker) {
         this.files = files;
         this.journey = journey;
         this.variant = variant;
         this.bindings = bindings;
-        this.surfaces = bindings.open(timeline);
-        this.timeline = timeline;
+        this.surfaces = surfaces;
         this.listener = listener;
         this.ticker = ticker;
+        this.progress = new RunProgress(files, journey, variant, timeline);
+        this.verifier = new Verifier(listener, ticker);
     }
 
     RunResult play() {
-        return play(0, Optional.empty());
+        return playFrom(0, Optional.empty());
     }
 
     RunResult resume(Checkpoint saved) throws InterruptedException, RunRefusedException {
         final int from = recheck(saved.completed());
-        created.addAll(saved.created());
-        resumed = true;
-        timeline.record("resumed");
+        progress.resume(saved.created());
         // After a rewind, the module at which the run ended is reached again in the normal way.
-        return play(from, from < saved.completed().size() ? Optional.empty()
+        return playFrom(from, from < saved.completed().size() ? Optional.empty()
                 : saved.interrupted().filter(module -> module.phase() != Phase.ENTRY));
     }
 
@@ -104,8 +68,7 @@ final class VariantRun {
                 listener.moduleRechecked(call, "runs again: " + lost.get());
                 return i;
             }
-            completed.add(before.get(i));
-            results.putAll(before.get(i).results());
+            progress.keep(before.get(i));
             listener.moduleRechecked(call, "kept");
         }
         return before.size();
@@ -121,15 +84,7 @@ final class VariantRun {
         } catch (Exception | AssertionError ex) {
             return Optional.of("The outcome could not be determined: " + ex);
         }
-        for (final Outcome.Expectation expectation : outcome.expectations()) {
-            if (expectation.durability() == Durability.LASTING) {
-                final Optional<Condition.Mismatch> mismatch = expectation.condition().check();
-                if (mismatch.isPresent()) {
-                    return mismatch.map(Condition.Mismatch::reason);
-                }
-            }
-        }
-        return Optional.empty();
+        return Verifier.lost(outcome);
     }
 
     /**
@@ -137,7 +92,7 @@ final class VariantRun {
      *
      * @param acted The first of them, if it may have acted before the run was resumed.
      */
-    private RunResult play(int from, Optional<Checkpoint.Current> acted) {
+    private RunResult playFrom(int from, Optional<Checkpoint.Current> acted) {
         try {
             listener.runStarted(files.run(), journey, variant);
             final List<RunResult.Passed> passed = new ArrayList<>();
@@ -145,7 +100,7 @@ final class VariantRun {
             for (int i = from; i < variant.calls().size(); i++) {
                 final Call call = variant.calls().get(i);
                 final long start = ticker.nanos();
-                stop = play(call, i == from ? acted : Optional.empty());
+                stop = playModule(call, i == from ? acted : Optional.empty());
                 if (stop.isPresent()) {
                     break;
                 }
@@ -154,9 +109,9 @@ final class VariantRun {
                 listener.modulePassed(call, duration);
             }
             if (stop.isEmpty()) {
-                save(RunStatus.PASSED, null, null);
+                progress.passed();
             }
-            final RunResult result = new RunResult(files, variant, resumed, passed, stop);
+            final RunResult result = new RunResult(files, variant, progress.resumed(), passed, stop);
             listener.runEnded(result);
             return result;
         } finally {
@@ -168,37 +123,34 @@ final class VariantRun {
     }
 
     private Context context(Call call) {
-        return new Context(call, results, bindings, surfaces,
-                (name, value) -> saveResult(call, name, value), resource -> register(call, resource));
+        return new Context(call, progress.results(), bindings, surfaces,
+                (name, value) -> progress.saveResult(call, name, value),
+                resource -> progress.register(call, resource));
     }
 
-    private Optional<RunResult.Stop> play(Call call, Optional<Checkpoint.Current> acted) {
-        ownResults = new LinkedHashMap<>(acted.map(Checkpoint.Current::results).orElse(Map.of()));
-        timeline.enter(call.moduleId());
+    private Optional<RunResult.Stop> playModule(Call call, Optional<Checkpoint.Current> acted) {
+        progress.begin(call, acted.map(Checkpoint.Current::results).orElse(Map.of()));
         listener.moduleStarted(call);
         final Context context = context(call);
         try {
             if (acted.isEmpty() || !alreadyDone(call, context)) {
-                ownResults = new LinkedHashMap<>();
-                enter(call, Phase.ENTRY);
-                requireEntry(call.module().entry(context));
-                enter(call, Phase.ACTION);
+                progress.startOver();
+                progress.enter(call, Phase.ENTRY);
+                verifier.requireEntry(call.module().entry(context));
+                progress.enter(call, Phase.ACTION);
                 call.module().act(context);
-                enter(call, Phase.OUTCOME);
-                verify(call, call.module().outcome(context));
+                progress.enter(call, Phase.OUTCOME);
+                verifier.verify(call, call.module().outcome(context));
             }
-        } catch (ModuleFailed ex) {
-            return Optional.of(stop(call, String.valueOf(ex.getMessage()), ex.getCause()));
+        } catch (ModuleFailedException ex) {
+            return Optional.of(progress.stopped(call, String.valueOf(ex.getMessage()), ex.getCause()));
         } catch (InterruptedException ex) {
             interrupted = true;
-            return Optional.of(stop(call, "The run was interrupted", ex));
+            return Optional.of(progress.stopped(call, "The run was interrupted", ex));
         } catch (Exception | AssertionError ex) {
-            return Optional.of(stop(call, ex.toString(), ex));
+            return Optional.of(progress.stopped(call, ex.toString(), ex));
         }
-        completed.add(new Checkpoint.Completed(call.moduleId(), call.step(), ownResults));
-        results.putAll(ownResults);
-        save(RunStatus.RUNNING, null, null);
-        timeline.record("passed");
+        progress.completed(call);
         return Optional.empty();
     }
 
@@ -206,23 +158,23 @@ final class VariantRun {
      * Whether a module that may have acted before the run was resumed has reached its outcome.
      *
      * @return {@code false} if it is safe to act again.
-     * @throws ModuleFailed The outcome is missing, and acting again is not safe.
+     * @throws ModuleFailedException The outcome is missing, and acting again is not safe.
      */
     private boolean alreadyDone(Call call, Context context) throws Exception {
         if (call.module().kind() == ModuleKind.WAIT) {
             return false;
         }
         // Stays the phase until it is clear that the module may act again: the next resume must ask the same question.
-        enter(call, Phase.OUTCOME);
+        progress.enter(call, Phase.OUTCOME);
         final String missing;
         final @Nullable Throwable cause;
         try {
-            verify(call, call.module().outcome(context));
+            verifier.verify(call, call.module().outcome(context));
             listener.moduleRechecked(call, "had already reached its outcome and does not act again");
             return true;
         } catch (InterruptedException ex) {
             throw ex;
-        } catch (ModuleFailed ex) {
+        } catch (ModuleFailedException ex) {
             missing = String.valueOf(ex.getMessage());
             cause = ex.getCause();
         } catch (Exception | AssertionError ex) {
@@ -230,105 +182,16 @@ final class VariantRun {
             cause = ex;
         }
         if (!call.module().repeatable()) {
-            throw new ModuleFailed("The module may have acted before, but its outcome is missing, and acting again is not"
+            throw new ModuleFailedException("The module may have acted before, but its outcome is missing, and acting again is not"
                     + " known to be safe. Complete the action by hand and resume, or clean up and start over: " + missing, cause);
         }
         try {
-            requireEntry(call.module().entry(context));
-        } catch (ModuleFailed ex) {
-            throw new ModuleFailed("The module cannot act again: " + ex.getMessage() + "; its outcome is missing: "
+            verifier.requireEntry(call.module().entry(context));
+        } catch (ModuleFailedException ex) {
+            throw new ModuleFailedException("The module cannot act again: " + ex.getMessage() + "; its outcome is missing: "
                     + missing, ex.getCause() == null ? cause : ex.getCause());
         }
         listener.moduleRechecked(call, "acts again: " + missing);
         return false;
-    }
-
-    /** Saves the phase before it begins, so that a crash shows whether the action may have happened. */
-    private void enter(Call call, Phase next) {
-        phase = next;
-        saveCurrent(call);
-        timeline.record(next.name().toLowerCase(Locale.ROOT));
-    }
-
-    private void requireEntry(Entry entry) throws ModuleFailed, InterruptedException {
-        final List<Condition.Mismatch> missing = new ArrayList<>();
-        for (final Condition condition : entry.conditions()) {
-            condition.check().ifPresent(missing::add);
-        }
-        if (!missing.isEmpty()) {
-            throw new ModuleFailed(
-                    "Entry is missing: "
-                            + missing.stream().map(Condition.Mismatch::reason).collect(Collectors.joining("; ")),
-                    missing.stream().map(Condition.Mismatch::failure).filter(Objects::nonNull).findFirst().orElse(null));
-        }
-    }
-
-    private void verify(Call call, Outcome outcome) throws ModuleFailed, InterruptedException {
-        final long start = ticker.nanos();
-        Duration nextProgress = PROGRESS_INTERVAL;
-        for (final Outcome.Expectation expectation : outcome.expectations()) {
-            String lastFailure = "";
-            int equalFailures = 0;
-            while (true) {
-                // Taken before the reading: a slow reading still gets a last one after the limit.
-                final Duration elapsed = ticker.since(start);
-                final Optional<Condition.Mismatch> checked = expectation.condition().check();
-                if (checked.isEmpty()) {
-                    break;
-                }
-                final Condition.Mismatch mismatch = checked.get();
-                if (mismatch.failure() == null) {
-                    equalFailures = 0;
-                } else {
-                    equalFailures = mismatch.reason().equals(lastFailure) ? equalFailures + 1 : 1;
-                    lastFailure = mismatch.reason();
-                }
-                final Duration left = expectation.limit().minus(elapsed);
-                if (!left.isPositive() || equalFailures == MOST_EQUAL_FAILURES) {
-                    throw new ModuleFailed(mismatch.reason()
-                            + (expectation.limit().isZero() ? "" : " (waited " + elapsed.toMillis() + " ms)"),
-                            mismatch.failure());
-                }
-                if (elapsed.compareTo(nextProgress) >= 0) {
-                    listener.moduleWaiting(call, mismatch.reason(), elapsed);
-                    nextProgress = elapsed.plus(PROGRESS_INTERVAL);
-                }
-                ticker.sleep(left.compareTo(POLL_INTERVAL) < 0 ? left : POLL_INTERVAL);
-            }
-        }
-    }
-
-    private void saveResult(Call call, String name, String value) {
-        if (phase == Phase.ENTRY) {
-            throw new IllegalStateException("A module has no results before it acts: \"" + name + "\"");
-        }
-        if (!value.equals(ownResults.put(name, value))) {
-            saveCurrent(call);
-        }
-    }
-
-    private void register(Call call, Checkpoint.Resource resource) {
-        if (phase != Phase.ACTION) {
-            throw new IllegalStateException("A module creates things only while it acts: " + resource);
-        }
-        if (created.add(resource)) {
-            saveCurrent(call);
-        }
-    }
-
-    private RunResult.Stop stop(Call call, String reason, @Nullable Throwable cause) {
-        save(RunStatus.STOPPED, null,
-                new Checkpoint.Stopped(call.moduleId(), call.step(), phase, reason, ownResults));
-        timeline.record("stopped", Map.of("phase", phase, "reason", reason));
-        return new RunResult.Stop(call, phase, reason, Optional.ofNullable(cause));
-    }
-
-    private void saveCurrent(Call call) {
-        save(RunStatus.RUNNING, new Checkpoint.Current(call.moduleId(), call.step(), phase, ownResults), null);
-    }
-
-    private void save(RunStatus status, Checkpoint.@Nullable Current current, Checkpoint.@Nullable Stopped stopped) {
-        files.write(new Checkpoint(files.run(), journey.id(), journey.file().toAbsolutePath().toString(),
-                variant.values(), status, resumed, List.copyOf(created), completed, current, stopped));
     }
 }

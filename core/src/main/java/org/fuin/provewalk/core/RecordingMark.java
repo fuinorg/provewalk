@@ -1,5 +1,7 @@
 package org.fuin.provewalk.core;
 
+import java.time.Instant;
+
 /**
  * Marks in what a presentation writes to its terminal. A terminal does not show them. A recording of the terminal
  * contains them, so that each explanation is spoken at its step and waiting is shortened.
@@ -11,6 +13,9 @@ public final class RecordingMark {
 
     /** Something is typed or there is something to read from now on. */
     public static final String WATCHING = mark("watching");
+
+    /** From now on, the viewer sees another screen that is recorded by itself, no longer the terminal. */
+    public static final String SCREEN = mark("screen");
 
     /** The journey has ended. What follows is not for the viewer. */
     public static final String END = mark("end");
@@ -25,6 +30,20 @@ public final class RecordingMark {
      */
     public static String step(int number) {
         return mark("step " + number);
+    }
+
+    /**
+     * Connects the time of the recording with the clock, so that the recording of another screen fits to it.
+     *
+     * @param now The time at which the mark is written.
+     */
+    public static String clock(Instant now) {
+        return mark("clock " + now.toEpochMilli());
+    }
+
+    /** A person clicks at a point of the other screen. */
+    public static String click(int x, int y) {
+        return mark("click " + x + " " + y);
     }
 
     /** An operating system command with a number that no terminal knows, which terminals ignore. */

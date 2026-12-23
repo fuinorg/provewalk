@@ -35,7 +35,10 @@ public interface IdeUi extends AutoCloseable {
     /** Invokes an action by its identifier, as its shortcut or menu entry would. */
     void invokeAction(String id) throws IdeFailedException, InterruptedException;
 
-    /** Moves the pointer to a place on the screen and clicks. */
+    /** Moves the pointer to a place on the screen. */
+    void pointAt(Point point) throws IdeFailedException, InterruptedException;
+
+    /** Clicks at a place on the screen. */
     void click(Point point) throws IdeFailedException, InterruptedException;
 
     /** Saves a picture of the screen as a PNG file. */

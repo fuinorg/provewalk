@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +54,16 @@ class RunningIdeTest {
     }
 
     @Test
+    void recordsItsScreenAndEndsTheRecordingProperly() throws Exception {
+        final Path file = directory.resolve("screen.mkv");
+
+        start(OWN_SCREEN, "", Viewer.of(System.out, file, Duration.ZERO, Duration.ZERO)).close();
+
+        assertThat(file).as("the recorder was asked to end").content().isEqualTo("recorded\n");
+        assertThat(processes).as("the recorder is one of them").hasSize(4).noneMatch(ProcessHandle::isAlive);
+    }
+
+    @Test
     void stopsAnIdeThatDoesNotEnd() throws Exception {
         final RunningIde ide = start(OWN_SCREEN, "stuck");
 
@@ -72,7 +83,7 @@ class RunningIdeTest {
 
     @Test
     void saysThatTheIdeEndedAtItsStart() {
-        assertThatThrownBy(() -> start(script("bin/idea", "exit 7"))).as("the exit code")
+        assertThatThrownBy(() -> start(script("bin/idea", "exit 7"), Viewer.NOBODY)).as("the exit code")
                 .isInstanceOf(IdeFailedException.class).hasMessageContaining("exit code 7");
 
         assertThat(processes).as("processes of the IDE").hasSize(3).noneMatch(ProcessHandle::isAlive);
@@ -91,21 +102,31 @@ class RunningIdeTest {
     }
 
     private RunningIde start(String toolkit, String behavior) throws Exception {
+        return start(toolkit, behavior, Viewer.NOBODY);
+    }
+
+    private RunningIde start(String toolkit, String behavior, Viewer viewer) throws Exception {
         final String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         return start(script("bin/idea", "exec '" + java + "' @\"$IDEA_VM_OPTIONS\" -cp '"
                 + System.getProperty("java.class.path") + "' " + StandInIde.class.getName() + " " + toolkit + " '" + behavior
-                + "'"));
+                + "'"), viewer);
     }
 
-    private RunningIde start(Path launcher) throws Exception {
+    private RunningIde start(Path launcher, Viewer viewer) throws Exception {
         final Path home = launcher.getParent().getParent();
         Files.writeString(home.resolve("bin/idea64.vmoptions"), "-Xmx64m\n");
         Files.createDirectories(home.resolve("lib"));
         protocol(home.resolve("plugins/performanceTesting/lib/performanceTesting.jar"));
         final Path screen = script("bin/screen", "echo 7\nexec sleep 300");
         final Path windows = script("bin/windows", "exec sleep 300");
+        // The last argument of the recorder is its file.
+        final Path recorder = script("bin/recorder", """
+                for file; do :; done
+                trap 'echo recorded > "$file"; exit 0' TERM
+                echo begun > "$file"
+                while :; do sleep 0.1; done""");
         return RunningIde.start(new IdeInstallation(home), List.of(), Map.of(), directory, directory.resolve("profile"), timeline,
-                new VirtualDisplay(screen.toString(), windows.toString()));
+                viewer, new VirtualDisplay(screen.toString(), windows.toString(), recorder.toString()));
     }
 
     /** The classes that travel, as an installed IDE has them. */

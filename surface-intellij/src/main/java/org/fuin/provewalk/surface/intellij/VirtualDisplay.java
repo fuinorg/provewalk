@@ -18,13 +18,15 @@ import org.jspecify.annotations.Nullable;
  *
  * @param server Program that provides the screen.
  * @param windowManager Program that arranges the windows.
+ * @param recorder Program that records the screen.
  */
-record VirtualDisplay(String server, String windowManager) {
+record VirtualDisplay(String server, String windowManager, String recorder) {
 
     /** Uses the programs that must be installed. */
-    static final VirtualDisplay INSTALLED = new VirtualDisplay("Xvfb", "openbox");
+    static final VirtualDisplay INSTALLED = new VirtualDisplay("Xvfb", "openbox", "ffmpeg");
 
-    private static final String SIZE = "1920x1080x24";
+    /** In a video of 1080 lines, the rest is for the explanation and the subtitles. So the screen is shown without scaling it. */
+    private static final String SIZE = "1920x900";
 
     private static final long LIMIT_SECONDS = 10;
 
@@ -48,7 +50,7 @@ record VirtualDisplay(String server, String windowManager) {
      * @return Its name, such as {@code :99}.
      */
     String start(Processes processes, Path directory) throws IOException, InterruptedException {
-        final Process screen = new ProcessBuilder(server, "-displayfd", "1", "-screen", "0", SIZE, "-nolisten", "tcp")
+        final Process screen = new ProcessBuilder(server, "-displayfd", "1", "-screen", "0", SIZE + "x24", "-nolisten", "tcp")
                 .redirectError(directory.resolve("xvfb.log").toFile()).start();
         processes.add(screen);
         final String display = ":" + number(screen);
@@ -59,6 +61,22 @@ record VirtualDisplay(String server, String windowManager) {
         useOnly(display, manager);
         processes.add(manager.start());
         return display;
+    }
+
+    /**
+     * Records the screen with its pointer until the returned program is asked to end.
+     *
+     * @param file Is replaced. The time of its first picture is the time of the clock, in seconds since 1970.
+     */
+    Process record(String display, Processes processes, Path directory, Path file) throws IOException {
+        final ProcessBuilder builder = new ProcessBuilder(recorder, "-nostdin", "-v", "error", "-y",
+                "-f", "x11grab", "-framerate", "25", "-video_size", SIZE, "-i", display,
+                "-copyts", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "8", file.toString());
+        builder.redirectErrorStream(true).redirectOutput(directory.resolve("recorder.log").toFile());
+        useOnly(display, builder);
+        final Process process = builder.start();
+        processes.add(process);
+        return process;
     }
 
     /** No program of the run may open a window on the desktop of the person who started it. */

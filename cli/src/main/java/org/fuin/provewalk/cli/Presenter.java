@@ -2,6 +2,7 @@ package org.fuin.provewalk.cli;
 
 import java.io.PrintStream;
 import java.time.Duration;
+import java.time.Instant;
 import org.fuin.provewalk.core.Call;
 import org.fuin.provewalk.core.Journey;
 import org.fuin.provewalk.core.RecordingMark;
@@ -29,6 +30,7 @@ final class Presenter implements RunListener {
     @Override
     public void runStarted(String run, Journey journey, Variant variant) {
         step = 0;
+        mark(RecordingMark.clock(Instant.now()));
         scenes.runStarted(run, journey, variant);
     }
 

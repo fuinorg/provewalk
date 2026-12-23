@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 import javax.xml.XMLConstants;
@@ -62,11 +63,14 @@ public final class RunningIde implements IdeUi {
 
     private final Process process;
 
+    private final Optional<Process> recorder;
+
     private final RemoteControl control;
 
-    private RunningIde(Processes processes, Process process, RemoteControl control) {
+    private RunningIde(Processes processes, Process process, Optional<Process> recorder, RemoteControl control) {
         this.processes = processes;
         this.process = process;
+        this.recorder = recorder;
         this.control = control;
     }
 
@@ -84,18 +88,22 @@ public final class RunningIde implements IdeUi {
      * @param project Directory that the IDE opens and trusts.
      * @param directory Receives configuration, caches, and logs. It is emptied first and stays for diagnosis.
      * @param timeline Records the processes, so that a run is not resumed while one of them is alive.
+     * @param viewer Who watches.
      */
     public static RunningIde start(IdeInstallation installation, List<Path> plugins, Map<String, String> remembered,
-            Path project, Path directory, Timeline timeline) throws IOException, IdeFailedException, InterruptedException {
-        return start(installation, plugins, remembered, project, directory, timeline, VirtualDisplay.INSTALLED);
+            Path project, Path directory, Timeline timeline, Viewer viewer) throws IOException, IdeFailedException, InterruptedException {
+        return start(installation, plugins, remembered, project, directory, timeline, viewer, VirtualDisplay.INSTALLED);
     }
 
     static RunningIde start(IdeInstallation installation, List<Path> plugins, Map<String, String> remembered,
-            Path project, Path directory, Timeline timeline, VirtualDisplay screen) throws IOException, IdeFailedException, InterruptedException {
+            Path project, Path directory, Timeline timeline, Viewer viewer, VirtualDisplay screen)
+            throws IOException, IdeFailedException, InterruptedException {
         final IdeProfile profile = IdeProfile.create(directory, installation, plugins, remembered, project);
         final Processes processes = new Processes(timeline);
         try {
             final String display = screen.start(processes, directory);
+            final Optional<Process> recorder = viewer.file().isEmpty() ? Optional.empty()
+                    : Optional.of(screen.record(display, processes, directory, viewer.file().get()));
             final ProcessBuilder builder = new ProcessBuilder(installation.launcher().toString(), project.toString())
                     .redirectErrorStream(true).redirectOutput(profile.output().toFile());
             VirtualDisplay.useOnly(display, builder);
@@ -103,7 +111,7 @@ public final class RunningIde implements IdeUi {
             builder.environment().put("IDEA_VM_OPTIONS", profile.vmOptions().toString());
             final Process process = builder.start();
             processes.add(process);
-            final RunningIde ide = new RunningIde(processes, process, connect(process, profile, installation));
+            final RunningIde ide = new RunningIde(processes, process, recorder, connect(process, profile, installation));
             try {
                 ide.requireOwnScreen();
             } catch (IdeFailedException | InterruptedException | RuntimeException ex) {
@@ -345,12 +353,18 @@ public final class RunningIde implements IdeUi {
     }
 
     @Override
+    public void pointAt(Point point) throws IdeFailedException, InterruptedException {
+        requireAlive();
+        try (Session session = control.open()) {
+            session.on(Dispatcher.DEFAULT, robot(session), CONTROL, ROBOT, "moveMouse", point);
+        }
+    }
+
+    @Override
     public void click(Point point) throws IdeFailedException, InterruptedException {
         requireAlive();
         try (Session session = control.open()) {
-            final Remote robot = robot(session);
-            session.on(Dispatcher.DEFAULT, robot, CONTROL, ROBOT, "moveMouse", point);
-            session.on(Dispatcher.DEFAULT, robot, CONTROL, ROBOT, "click", point,
+            session.on(Dispatcher.DEFAULT, robot(session), CONTROL, ROBOT, "click", point,
                     control.constant("RemoteMouseButton", "LEFT"));
         }
     }
@@ -373,6 +387,11 @@ public final class RunningIde implements IdeUi {
     public void close() throws IOException, InterruptedException {
         final List<ProcessHandle> tree = Processes.tree(process.toHandle());
         try {
+            // It ends the file properly only if it is asked to, and while there is still a screen.
+            if (recorder.isPresent()) {
+                recorder.get().destroy();
+                Processes.awaitEnd(List.of(recorder.get().toHandle()), END_LIMIT);
+            }
             if (process.isAlive()) {
                 control.exit();
             }

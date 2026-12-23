@@ -113,7 +113,7 @@ surfaces need no separate version for videos.
 
 | Part | Choice |
 |---|---|
-| Display | Xvfb with a fixed resolution of 1920 x 1080 |
+| Display | Xvfb with a fixed resolution of 1920 x 900, which leaves room for the explanation above and the subtitles below |
 | Recording | `ffmpeg`, directly from the virtual display |
 | Pointer, bubbles, zoom | Drawn as overlays from the timeline and combined with `ffmpeg` |
 | Speech | Replaceable text-to-speech provider; the audio is cached by text, voice, and language |

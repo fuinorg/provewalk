@@ -4,7 +4,8 @@
     render.py <recording>.out <recording>.timing <explanations.yaml> <language> <voice id> <speech folder> <video.mp4>
 
 The recording comes from the system program script. The marks of Provewalk in it say where each step begins and when the
-viewer waits. Waiting is shortened and shown as skipped, and a picture stays until its speech has ended. Needs a
+viewer waits. If they say that the viewer turns to another screen, its recording <recording>.mkv is shown from there on,
+with a circle where the person clicks. Waiting is shortened and shown as skipped, and a picture stays until its speech has ended. Needs a
 display, such as the one of xvfb-run. RENDER_PICTURES=<folder> also writes one picture per explanation.
 """
 import os
@@ -30,10 +31,14 @@ WIDTH, HEIGHT = 1920, 1080
 COLUMNS, ROWS = 110, 30
 MARGIN = 28
 TITLE_BAR = 44
-BUBBLE = 120
+BUBBLE_TOP, BUBBLE = 12, 64
+# Players show subtitles at the bottom, so nothing else is there.
+SUBTITLES = 120
 BEFORE_SPEECH = 0.4
 AFTER_SPEECH = 0.9
 LONGEST_PAUSE = 1.5
+SCREEN_TOP, SCREEN_HEIGHT = 60, 900
+CLICK = 0.6
 SHORTEST_WAIT = 5.0
 VOICE = {"de": "Die Stimme ist KI-generiert", "en": "The voice is AI-generated"}
 SKIPPED = {"de": "Vorgespult", "en": "Skipping ahead"}
@@ -81,30 +86,39 @@ def read_recording(out, timing):
 class Span:
     """A part of a step in which the viewer either watches or waits."""
 
-    def __init__(self, waiting, begin):
-        self.waiting, self.begin, self.end, self.data = waiting, begin, begin, []
+    def __init__(self, waiting, begin, screen):
+        self.waiting, self.begin, self.end, self.screen = waiting, begin, begin, screen
+        self.data, self.clicks = [], []
 
     def length(self):
         return self.end - self.begin
 
 
 def split(items):
-    """Returns what is written before the first step, and the spans of each step."""
-    before, steps, current = [], [], None
+    """Returns what is written before the first step, the spans of each step, and the clock at the time zero."""
+    before, steps, current, screen, clock = [], [], None, False, None
     for time, kind, value in items:
         if current is not None:
             current.end = time
         if kind == "data":
             (before if current is None else current.data).append((time, value))
         elif value == "end":
-            return before, steps
+            return before, steps, clock
+        elif value.startswith("clock "):
+            clock = int(value[6:]) / 1000 - time
+        elif value.startswith("click "):
+            current.clicks.append((time, tuple(int(part) for part in value[6:].split())))
+        elif value == "screen":
+            screen = True
+            current = Span(current.waiting, time, screen)
+            steps[-1].append(current)
         elif value.startswith("step "):
             if int(value[5:]) != len(steps) + 1:
                 sys.exit(f"Step {value[5:]} follows step {len(steps)}")
-            current = Span(False, time)
+            current = Span(False, time, screen)
             steps.append([current])
         elif current is not None and current.waiting != (value == "waiting"):
-            current = Span(value == "waiting", time)
+            current = Span(value == "waiting", time, screen)
             steps[-1].append(current)
     sys.exit("The recording has no end")
 
@@ -121,14 +135,17 @@ def shorten_pauses(span):
 
 
 def plan(before, steps, speeches, typing):
-    """Returns what is written when, the steps with their beginning, the skipped parts, and the length."""
+    """Returns what is written when, the steps with their beginning, the skipped parts, the parts of the other screen with
+    the clicks in it, and the length."""
     writes, starts, skipped, now = [(0.0, value) for _, value in before], [], [], 1.0
+    parts, clicks = [], []
     for spans, speech, fastest in zip(steps, speeches, typing):
         starts.append(now)
         begin = now
         need = BEFORE_SPEECH + speech + AFTER_SPEECH if speech else 0.0
         for span in spans:
-            if not span.waiting:
+            # Whether the other screen stands still cannot be seen from what is written.
+            if not span.waiting and not span.screen:
                 shorten_pauses(span)
         waits = [span for span in spans if span.waiting]
         watching = sum(span.length() for span in spans if not span.waiting)
@@ -144,11 +161,14 @@ def plan(before, steps, speeches, typing):
                 length = shortest[id(span)] + min(1.0, spare / left) * (length - shortest[id(span)])
             factor = length / span.length() if span.length() else 1.0
             writes += [(now + (time - span.begin) * factor, value) for time, value in span.data]
+            if span.screen:
+                parts.append((now, now + length, span.begin, span.end))
+                clicks += [(now + (time - span.begin) * factor, point) for time, point in span.clicks]
             if span.waiting and factor < 0.7:
                 skipped.append((now, now + length, 1 / factor))
             now += length
         now = max(now, begin + need)
-    return writes, starts, skipped, now + 1.5
+    return writes, starts, skipped, parts, clicks, now + 1.5
 
 
 class Screen:
@@ -167,7 +187,7 @@ class Screen:
             self.width = self.terminal.get_char_width() * COLUMNS
             self.height = self.terminal.get_char_height() * ROWS
             if (self.width <= WIDTH - 2 * MARGIN - 24
-                    and self.height <= HEIGHT - 2 * MARGIN - TITLE_BAR - BUBBLE - 24):
+                    and self.height <= HEIGHT - 2 * BUBBLE_TOP - BUBBLE - TITLE_BAR - SUBTITLES - 24):
                 break
         self.window = Gtk.OffscreenWindow()
         # The terminal has a small border of its own.
@@ -220,6 +240,38 @@ class Screen:
         return surface
 
 
+class OtherScreen:
+    """The recording of another screen, read from its beginning to its end."""
+
+    def __init__(self, file, clock):
+        if clock is None:
+            sys.exit("The recording does not say what time it was")
+        self.begin = float(probe(file, "format=start_time")) - clock
+        self.size = WIDTH * SCREEN_HEIGHT * 4
+        self.decoder = subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(file), "-vf", f"fps={FPS}", "-f", "rawvideo",
+                                         "-pix_fmt", "bgra", "-"], stdout=subprocess.PIPE)
+        self.number, self.data, self.surface = -1, b"", None
+
+    def show(self, time):
+        """Turns to the picture of a time of the recording. Returns whether it is another one."""
+        wanted, before = max(0, round((time - self.begin) * FPS)), self.number
+        while self.number < wanted:
+            data = self.decoder.stdout.read(self.size)
+            if len(data) < self.size:
+                break
+            self.number, self.data = self.number + 1, data
+        if self.number < 0:
+            sys.exit("The recording of the other screen is empty")
+        if self.number != before:
+            self.surface = cairo.ImageSurface.create_for_data(bytearray(self.data), cairo.FORMAT_RGB24, WIDTH, SCREEN_HEIGHT)
+        return self.number != before
+
+    def close(self):
+        # The rest of the recording is not for the viewer.
+        self.decoder.kill()
+        self.decoder.wait()
+
+
 def rounded(context, x, y, width, height, radius):
     context.new_sub_path()
     for cx, cy, angle in ((x + width - radius, y + radius, -90), (x + width - radius, y + height - radius, 0),
@@ -244,7 +296,7 @@ def draw(context, screen, title, bubble, alpha, number, count, skipped, voice):
     context.set_source_rgb(0.055, 0.075, 0.11)
     context.paint()
     width, height = screen.width + 24, screen.height + TITLE_BAR + 20
-    x, y = (WIDTH - width) / 2, MARGIN
+    x, y = (WIDTH - width) / 2, 2 * BUBBLE_TOP + BUBBLE
     context.save()
     rounded(context, x, y, width, height, 14)
     context.clip()
@@ -262,25 +314,55 @@ def draw(context, screen, title, bubble, alpha, number, count, skipped, voice):
     context.paint()
     context.restore()
     if skipped:
-        rounded(context, x + width - 300, y + TITLE_BAR + 16, 280, 48, 24)
-        context.set_source_rgba(0.98, 0.70, 0.22, 0.95)
-        context.fill()
-        write_text(context, f"▶▶  {skipped[0]}  {skipped[1]:.0f}×", "Ubuntu Sans Bold 14",
-                   x + width - 160, y + TITLE_BAR + 40, (0.1, 0.08, 0.02, 1), 0.5)
-    write_text(context, voice, "Ubuntu Sans 13", x + width - 8, HEIGHT - 20, (0.55, 0.6, 0.68, 1), 1.0)
-    top = y + height + (HEIGHT - y - height - 84) / 2 - 6
+        draw_skipped(context, skipped, x + width - 300, y + TITLE_BAR + 16)
+    note = write_text(context, voice, "Ubuntu Sans 13", x + width - 8, BUBBLE_TOP + BUBBLE / 2, (0.55, 0.6, 0.68, 1), 1.0)
     if bubble:
-        rounded(context, x, top, width, 84, 20)
-        context.set_source_rgba(0.15, 0.39, 0.78, alpha)
-        context.fill()
-        write_text(context, bubble, "Ubuntu Sans Bold 27", WIDTH / 2, top + 42, (1, 1, 1, alpha), 0.5)
-        write_text(context, f"{number} / {count}", "Ubuntu Sans 15", x + width - 28, top + 42,
-                   (0.85, 0.91, 1, alpha), 1.0)
+        draw_bubble(context, bubble, alpha, number, count, x, BUBBLE_TOP, width - note - 32, BUBBLE)
+
+
+def draw_skipped(context, skipped, x, y):
+    rounded(context, x, y, 280, 48, 24)
+    context.set_source_rgba(0.98, 0.70, 0.22, 0.95)
+    context.fill()
+    write_text(context, f"▶▶  {skipped[0]}  {skipped[1]:.0f}×", "Ubuntu Sans Bold 14", x + 140, y + 24,
+               (0.1, 0.08, 0.02, 1), 0.5)
+
+
+def draw_bubble(context, bubble, alpha, number, count, x, y, width, height):
+    rounded(context, x, y, width, height, 16)
+    context.set_source_rgba(0.15, 0.39, 0.78, alpha)
+    context.fill()
+    write_text(context, bubble, "Ubuntu Sans Bold 24", x + width / 2, y + height / 2, (1, 1, 1, alpha), 0.5)
+    write_text(context, f"{number} / {count}", "Ubuntu Sans 15", x + width - 28, y + height / 2,
+               (0.85, 0.91, 1, alpha), 1.0)
+
+
+def draw_other(context, picture, clicks, bubble, alpha, number, count, skipped, voice):
+    """Draws the other screen in its own size, with the explanation above it."""
+    context.set_source_rgb(0.055, 0.075, 0.11)
+    context.paint()
+    context.set_source_surface(picture, 0, SCREEN_TOP)
+    context.paint()
+    for age, (x, y) in clicks:
+        context.set_source_rgba(1.0, 0.76, 0.2, 1 - age)
+        context.set_line_width(5)
+        context.new_path()
+        context.arc(x, SCREEN_TOP + y, 12 + 26 * age, 0, 6.2832)
+        context.stroke()
+    if skipped:
+        draw_skipped(context, skipped, WIDTH - 340, SCREEN_TOP + 60)
+    note = write_text(context, voice, "Ubuntu Sans 13", WIDTH - MARGIN, SCREEN_TOP / 2, (0.55, 0.6, 0.68, 1), 1.0)
+    if bubble:
+        draw_bubble(context, bubble, alpha, number, count, MARGIN, 5, WIDTH - 2 * MARGIN - note - 24, SCREEN_TOP - 10)
+
+
+def probe(file, entry):
+    return subprocess.run(["ffprobe", "-v", "error", "-show_entries", entry, "-of", "csv=p=0", str(file)],
+                          check=True, capture_output=True, text=True).stdout
 
 
 def duration(file):
-    return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file],
-                                check=True, capture_output=True, text=True).stdout)
+    return float(probe(file, "format=duration"))
 
 
 def stamp(seconds):
@@ -305,7 +387,7 @@ def main():
     content = yaml.safe_load(open(explanations, encoding="utf-8"))
     explained = told(content)
     count = len(content["steps"])
-    before, steps = split(read_recording(out, timing))
+    before, steps, clock = split(read_recording(out, timing))
     if len(steps) != count:
         sys.exit(f"The recording has {len(steps)} steps, but {count} are explained")
     typing = [1.0 if early else float(content["steps"][number - 1].get("typing", 1)) for number, early, _, _ in explained]
@@ -315,7 +397,7 @@ def main():
     words = pronunciation(explanations, language)
     files = [speech_file(speech_folder, spoken(text, words), language, voice) for text in texts]
     speeches = [duration(file) for file in files]
-    writes, starts, skipped, length = plan(before, steps, speeches, typing)
+    writes, starts, skipped, parts, clicks, length = plan(before, steps, speeches, typing)
 
     video = pathlib.Path(video)
     captions = video.with_suffix(".srt")
@@ -341,6 +423,7 @@ def main():
 
     pictures = os.environ.get("RENDER_PICTURES")
     screen = Screen()
+    other = OtherScreen(pathlib.Path(out).with_suffix(".mkv"), clock) if parts else None
     surface = cairo.ImageSurface(cairo.FORMAT_RGB24, WIDTH, HEIGHT)
     context = cairo.Context(surface)
     shown, position = None, 0
@@ -356,14 +439,25 @@ def main():
         number, _, bubble, _ = explained[step] if step >= 0 else (0, False, None, "")
         alpha = min(1.0, (now - starts[step]) / 0.4) if step >= 0 else 0.0
         speed = next(((SKIPPED[language], factor) for begin, end, factor in skipped if begin <= now < end), None)
-        state = (step, alpha, speed)
-        if fresh or state != shown:
+        part = next((part for part in reversed(parts) if part[0] <= now), None)
+        rings = [((now - time) / CLICK, point) for time, point in clicks if 0 <= now - time < CLICK]
+        state = (step, alpha, speed, part is None, rings)
+        if part:
+            begin, end, source, source_end = part
+            passed = min(1.0, (now - begin) / (end - begin)) if end > begin else 1.0
+            if other.show(source + passed * (source_end - source)) or state != shown:
+                draw_other(context, other.surface, rings, bubble, alpha, number, count, speed, VOICE[language])
+                surface.flush()
+                shown = state
+        elif fresh or state != shown:
             draw(context, screen, content["title"], bubble, alpha, number, count, speed, VOICE[language])
             surface.flush()
             shown = state
         encoder.stdin.write(surface.get_data())
         if pictures and step >= 0 and now + 1.5 / FPS >= (starts + [length])[step + 1]:
             surface.write_to_png(f"{pictures}/{video.stem}-{step + 1:02}.png")
+    if other:
+        other.close()
     encoder.stdin.close()
     if encoder.wait():
         sys.exit("ffmpeg failed")

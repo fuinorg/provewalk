@@ -5,13 +5,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import org.fuin.provewalk.core.RecordingMark;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -34,7 +38,22 @@ class IdeTest {
     @BeforeEach
     void open() {
         ide = new Ide(screen, (event, details) -> events.add(event + " " + details.get("x") + "," + details.get("y")),
-                directory, Duration.ofMillis(600));
+                directory, Viewer.NOBODY, Duration.ofMillis(600));
+    }
+
+    @Test
+    void tellsARecordingWhatTheViewerSees() throws Exception {
+        final ByteArrayOutputStream marks = new ByteArrayOutputStream();
+        final Viewer viewer = Viewer.of(new PrintStream(marks, true, StandardCharsets.UTF_8), directory.resolve("screen.mkv"),
+                Duration.ZERO, Duration.ZERO);
+        final Ide watched = new Ide(screen, (event, details) -> { }, directory, viewer, Duration.ZERO);
+
+        watched.awaitReady(SOON);
+        watched.click("ok", SOON);
+
+        assertThat(marks.toString(StandardCharsets.UTF_8)).as("it waits, sees the screen, and then the click").isEqualTo(
+                RecordingMark.WAITING + RecordingMark.SCREEN + RecordingMark.WATCHING + RecordingMark.click(120, 210));
+        assertThat(screen.pointed).as("the pointer moves first").containsExactlyElementsOf(screen.clicks);
     }
 
     @Test
@@ -116,6 +135,8 @@ class IdeTest {
 
         private final List<Point> clicks = new ArrayList<>();
 
+        private final List<Point> pointed = new ArrayList<>();
+
         private final List<Boolean> ready = new ArrayList<>();
 
         private int readyLooks;
@@ -166,6 +187,11 @@ class IdeTest {
         @Override
         public void invokeAction(String id) {
             // Nothing happens.
+        }
+
+        @Override
+        public void pointAt(Point point) {
+            pointed.add(point);
         }
 
         @Override

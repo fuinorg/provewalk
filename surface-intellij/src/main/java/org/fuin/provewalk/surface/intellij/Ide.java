@@ -32,6 +32,9 @@ public final class Ide implements AutoCloseable {
 
     private static final long LOOK_AGAIN_MILLIS = 250;
 
+    /** The main window of an IDE with a project. */
+    private static final String WINDOW = "IdeFrameImpl";
+
     /** Between two background jobs, such as the import of a project and its indexing, the IDE rests for a moment. */
     private static final Duration AT_REST = Duration.ofSeconds(5);
 
@@ -44,6 +47,8 @@ public final class Ide implements AutoCloseable {
 
     private final Path screenshots;
 
+    private final Viewer viewer;
+
     private final Duration atRest;
 
     /**
@@ -52,16 +57,18 @@ public final class Ide implements AutoCloseable {
      * @param ui The IDE. It is ended by {@link #close()}.
      * @param timeline Receives what the person does.
      * @param screenshots Directory for pictures of the screen.
+     * @param viewer Who watches.
      */
-    public Ide(IdeUi ui, Timeline timeline, Path screenshots) {
-        this(ui, timeline, screenshots, AT_REST);
+    public Ide(IdeUi ui, Timeline timeline, Path screenshots, Viewer viewer) {
+        this(ui, timeline, screenshots, viewer, AT_REST);
     }
 
     /** With another time that the IDE must have been at rest. A stand-in needs none. */
-    public Ide(IdeUi ui, Timeline timeline, Path screenshots, Duration atRest) {
+    public Ide(IdeUi ui, Timeline timeline, Path screenshots, Viewer viewer, Duration atRest) {
         this.ui = ui;
         this.timeline = timeline;
         this.screenshots = screenshots;
+        this.viewer = viewer;
         this.atRest = atRest;
     }
 
@@ -69,6 +76,11 @@ public final class Ide implements AutoCloseable {
     public void awaitReady(Duration limit) throws IdeFailedException, InterruptedException {
         final long start = System.nanoTime();
         final long[] since = {-1};
+        if (viewer.file().isPresent()) {
+            viewer.waits();
+            await("The IDE shows its window", limit, "", () -> !ui.controls(WINDOW).isEmpty());
+            viewer.turnsToScreen();
+        }
         await("The project is open and the IDE is at rest", limit, "", () -> {
             if (!ui.isReady()) {
                 since[0] = -1;
@@ -80,6 +92,12 @@ public final class Ide implements AutoCloseable {
             return System.nanoTime() - since[0] >= atRest.toNanos();
         });
         timeline.record("ide-ready", Map.of("afterMillis", Duration.ofNanos(System.nanoTime() - start).toMillis()));
+        viewer.watches();
+    }
+
+    /** Leaves a viewer time to read what the IDE shows. */
+    public void read() throws InterruptedException {
+        viewer.reads();
     }
 
     /** Whether the project is open, nothing runs in the background, and no dialog waits. */
@@ -212,6 +230,8 @@ public final class Ide implements AutoCloseable {
             throws IdeFailedException, InterruptedException {
         timeline.record("click", Map.of("control", control, "text", text, "x", point.x, "y", point.y,
                 "bounds", List.of(bounds.x, bounds.y, bounds.width, bounds.height)));
+        ui.pointAt(point);
+        viewer.seesClick(point);
         ui.click(point);
     }
 

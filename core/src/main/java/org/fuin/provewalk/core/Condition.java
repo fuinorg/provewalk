@@ -6,6 +6,15 @@ import org.jspecify.annotations.Nullable;
 /** A described state that is read from the outside and either holds or does not. */
 public final class Condition {
 
+    /**
+     * Why a condition does not hold.
+     *
+     * @param reason What was expected and what was found, or why nothing could be read.
+     * @param failure Why the state could not be read, or {@code null} if it was read.
+     */
+    record Mismatch(String reason, @Nullable Throwable failure) {
+    }
+
     private final String description;
 
     private final Reading<Optional<String>> mismatch;
@@ -36,13 +45,13 @@ public final class Condition {
     }
 
     /** Reads the state once and returns why the condition does not hold, or empty if it holds. */
-    Optional<String> check() throws InterruptedException {
+    Optional<Mismatch> check() throws InterruptedException {
         try {
-            return mismatch.read().map(reason -> description + ": " + reason);
+            return mismatch.read().map(reason -> new Mismatch(description + ": " + reason, null));
         } catch (InterruptedException ex) {
             throw ex;
         } catch (Exception | AssertionError ex) {
-            return Optional.of(description + ": could not be read: " + ex);
+            return Optional.of(new Mismatch(description + ": could not be read: " + ex, ex));
         }
     }
 }

@@ -106,6 +106,51 @@ class RunnerTest {
     }
 
     @Test
+    void stateThatCannotBeReadStopsLongBeforeTheLimitWithItsCause() throws Exception {
+        final IllegalStateException failure = new IllegalStateException("disk full");
+        final List<String> readings = new ArrayList<>();
+
+        final RunResult result = play(Entry.none(), Outcome.lasting("file is there", () -> {
+            readings.add("reading");
+            throw failure;
+        }).within(Duration.ofMinutes(10)));
+
+        assertThat(readings).as("a few attempts, not ten minutes of them").hasSize(10);
+        assertThat(result.stop().orElseThrow().cause()).as("the original failure").contains(failure);
+        assertThat(result.stop().orElseThrow().reason())
+                .startsWith("file is there: could not be read: java.lang.IllegalStateException: disk full");
+    }
+
+    @Test
+    void stateThatCanBeReadAgainIsWaitedFor() throws Exception {
+        final List<String> readings = new ArrayList<>();
+
+        final RunResult result = play(Entry.none(), Outcome.lasting("file is there", () -> {
+            readings.add("reading");
+            // Fails for a moment, is read as missing, and fails for a moment again.
+            if (readings.size() < 9 || readings.size() > 10 && readings.size() < 19) {
+                throw new IllegalStateException("busy");
+            }
+            return readings.size() >= 19;
+        }).within(Duration.ofMinutes(10)));
+
+        assertThat(result.stop()).as("a short failure is no reason to stop").isEmpty();
+    }
+
+    @Test
+    void entryThatCannotBeReadKeepsItsCause() throws Exception {
+        final IllegalStateException failure = new IllegalStateException("disk full");
+
+        final RunResult result = play(Entry.require("file is there", () -> {
+            throw failure;
+        }), Outcome.lasting("always", () -> true));
+
+        assertThat(result.stop().orElseThrow().cause()).as("the original failure").contains(failure);
+        assertStop(result, "act", Phase.ENTRY,
+                "Entry is missing: file is there: could not be read: java.lang.IllegalStateException: disk full");
+    }
+
+    @Test
     void exceptionInTheActionStopsWithItsCauseAndKeepsResults() throws Exception {
         final IllegalStateException failure = new IllegalStateException("disk full");
 
@@ -170,15 +215,28 @@ class RunnerTest {
     }
 
     private RunResult play(Action action) throws Exception {
-        final Variant variant = new Variant(Map.of(), List.of(call(action)));
-        return sample.runner(directory, RunListener.NONE).run(new Journey("j", Path.of("j.feature"), "J", List.of(variant)), variant);
+        return play(call(action));
+    }
+
+    private RunResult play(Entry entry, Outcome outcome) throws Exception {
+        return play(call(entry, context -> { }, outcome));
+    }
+
+    private RunResult play(Call call) throws Exception {
+        final Variant variant = new Variant(Map.of(), List.of(call));
+        return sample.runner(directory, RunListener.NONE)
+                .run(new Journey("j", Path.of("j.feature"), "J", List.of(variant)), variant);
     }
 
     private static Call call(Action action) {
+        return call(Entry.none(), action, Outcome.lasting("always", () -> true));
+    }
+
+    private static Call call(Entry entry, Action action, Outcome outcome) {
         final Module module = new Module() {
             @Override
             public Entry entry(Context context) {
-                return Entry.none();
+                return entry;
             }
 
             @Override
@@ -188,7 +246,7 @@ class RunnerTest {
 
             @Override
             public Outcome outcome(Context context) {
-                return Outcome.lasting("always", () -> true);
+                return outcome;
             }
         };
         return new Call("act", module, Void.class, "acts", Map.of());

@@ -7,8 +7,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /** One run of one variant. */
@@ -17,6 +19,9 @@ final class VariantRun {
     /** Short compared with any action, and long enough not to load the product with readings. */
     private static final Duration POLL_INTERVAL = Duration.ofMillis(250);
 
+    /** A product may fail to answer for a moment. If it fails in the same way again and again, waiting does not help. */
+    private static final int MOST_EQUAL_FAILURES = 10;
+
     private static final Duration PROGRESS_INTERVAL = Duration.ofMinutes(1);
 
     /** Ends the running module; never leaves this class. */
@@ -24,8 +29,8 @@ final class VariantRun {
 
         private static final long serialVersionUID = 1L;
 
-        private ModuleFailed(String reason) {
-            super(reason);
+        private ModuleFailed(String reason, @Nullable Throwable cause) {
+            super(reason, cause);
         }
     }
 
@@ -118,9 +123,9 @@ final class VariantRun {
         }
         for (final Outcome.Expectation expectation : outcome.expectations()) {
             if (expectation.durability() == Durability.LASTING) {
-                final Optional<String> mismatch = expectation.condition().check();
+                final Optional<Condition.Mismatch> mismatch = expectation.condition().check();
                 if (mismatch.isPresent()) {
-                    return mismatch;
+                    return mismatch.map(Condition.Mismatch::reason);
                 }
             }
         }
@@ -183,7 +188,7 @@ final class VariantRun {
                 verify(call, call.module().outcome(context));
             }
         } catch (ModuleFailed ex) {
-            return Optional.of(stop(call, String.valueOf(ex.getMessage()), null));
+            return Optional.of(stop(call, String.valueOf(ex.getMessage()), ex.getCause()));
         } catch (InterruptedException ex) {
             interrupted = true;
             return Optional.of(stop(call, "The run was interrupted", ex));
@@ -210,6 +215,7 @@ final class VariantRun {
         // Stays the phase until it is clear that the module may act again: the next resume must ask the same question.
         enter(call, Phase.OUTCOME);
         final String missing;
+        final @Nullable Throwable cause;
         try {
             verify(call, call.module().outcome(context));
             listener.moduleRechecked(call, "had already reached its outcome and does not act again");
@@ -218,18 +224,20 @@ final class VariantRun {
             throw ex;
         } catch (ModuleFailed ex) {
             missing = String.valueOf(ex.getMessage());
+            cause = ex.getCause();
         } catch (Exception | AssertionError ex) {
             missing = ex.toString();
+            cause = ex;
         }
         if (!call.module().repeatable()) {
             throw new ModuleFailed("The module may have acted before, but its outcome is missing, and acting again is not"
-                    + " known to be safe. Complete the action by hand and resume, or clean up and start over: " + missing);
+                    + " known to be safe. Complete the action by hand and resume, or clean up and start over: " + missing, cause);
         }
         try {
             requireEntry(call.module().entry(context));
         } catch (ModuleFailed ex) {
             throw new ModuleFailed("The module cannot act again: " + ex.getMessage() + "; its outcome is missing: "
-                    + missing);
+                    + missing, ex.getCause() == null ? cause : ex.getCause());
         }
         listener.moduleRechecked(call, "acts again: " + missing);
         return false;
@@ -243,12 +251,15 @@ final class VariantRun {
     }
 
     private void requireEntry(Entry entry) throws ModuleFailed, InterruptedException {
-        final List<String> missing = new ArrayList<>();
+        final List<Condition.Mismatch> missing = new ArrayList<>();
         for (final Condition condition : entry.conditions()) {
             condition.check().ifPresent(missing::add);
         }
         if (!missing.isEmpty()) {
-            throw new ModuleFailed("Entry is missing: " + String.join("; ", missing));
+            throw new ModuleFailed(
+                    "Entry is missing: "
+                            + missing.stream().map(Condition.Mismatch::reason).collect(Collectors.joining("; ")),
+                    missing.stream().map(Condition.Mismatch::failure).filter(Objects::nonNull).findFirst().orElse(null));
         }
     }
 
@@ -256,20 +267,30 @@ final class VariantRun {
         final long start = ticker.nanos();
         Duration nextProgress = PROGRESS_INTERVAL;
         for (final Outcome.Expectation expectation : outcome.expectations()) {
+            String lastFailure = "";
+            int equalFailures = 0;
             while (true) {
                 // Taken before the reading: a slow reading still gets a last one after the limit.
                 final Duration elapsed = ticker.since(start);
-                final Optional<String> mismatch = expectation.condition().check();
-                if (mismatch.isEmpty()) {
+                final Optional<Condition.Mismatch> checked = expectation.condition().check();
+                if (checked.isEmpty()) {
                     break;
                 }
+                final Condition.Mismatch mismatch = checked.get();
+                if (mismatch.failure() == null) {
+                    equalFailures = 0;
+                } else {
+                    equalFailures = mismatch.reason().equals(lastFailure) ? equalFailures + 1 : 1;
+                    lastFailure = mismatch.reason();
+                }
                 final Duration left = expectation.limit().minus(elapsed);
-                if (!left.isPositive()) {
-                    throw new ModuleFailed(mismatch.get()
-                            + (expectation.limit().isZero() ? "" : " (waited " + elapsed.toMillis() + " ms)"));
+                if (!left.isPositive() || equalFailures == MOST_EQUAL_FAILURES) {
+                    throw new ModuleFailed(mismatch.reason()
+                            + (expectation.limit().isZero() ? "" : " (waited " + elapsed.toMillis() + " ms)"),
+                            mismatch.failure());
                 }
                 if (elapsed.compareTo(nextProgress) >= 0) {
-                    listener.moduleWaiting(call, mismatch.get(), elapsed);
+                    listener.moduleWaiting(call, mismatch.reason(), elapsed);
                     nextProgress = elapsed.plus(PROGRESS_INTERVAL);
                 }
                 ticker.sleep(left.compareTo(POLL_INTERVAL) < 0 ? left : POLL_INTERVAL);

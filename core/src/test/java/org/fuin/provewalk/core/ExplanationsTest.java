@@ -36,6 +36,15 @@ class ExplanationsTest {
     }
 
     @Test
+    void pictureBeforeAStepIsExplainedCompletelyOrNotAtAll() throws Exception {
+        write("j.explain.en.yaml", file(shown(CREATE) + "    before:\n      bubble: Look\n      speech: Look here.\n"));
+        assertThat(Explanations.check(journey(CREATE))).as("complete").containsExactly("en");
+
+        write("j.explain.en.yaml", file(shown(CREATE) + "    before:\n      bubble: Look\n"));
+        assertThat(problems(CREATE)).as("speech is missing").contains("step 1: it needs a bubble and speech");
+    }
+
+    @Test
     void journeyNeedsNoExplanation() throws Exception {
         assertThat(Explanations.check(journey(CREATE))).as("languages").isEmpty();
     }

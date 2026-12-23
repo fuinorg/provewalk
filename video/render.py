@@ -5,7 +5,7 @@
 
 The recording comes from the system program script. The marks of Provewalk in it say where each step begins and when the
 viewer waits. Waiting is shortened and shown as skipped, and a picture stays until its speech has ended. Needs a
-display, such as the one of xvfb-run. RENDER_PICTURES=<folder> also writes one picture per step.
+display, such as the one of xvfb-run. RENDER_PICTURES=<folder> also writes one picture per explanation.
 """
 import os
 import pathlib
@@ -23,7 +23,7 @@ gi.require_version("Vte", "2.91")
 gi.require_version("PangoCairo", "1.0")
 from gi.repository import Gdk, Gtk, Pango, PangoCairo, Vte  # noqa: E402
 
-from speak import speech_file  # noqa: E402
+from speak import speech_file, told  # noqa: E402
 
 FPS = 25
 WIDTH, HEIGHT = 1920, 1080
@@ -298,13 +298,14 @@ def subtitles(starts, texts, speeches):
 def main():
     out, timing, explanations, language, voice, speech_folder, video = sys.argv[1:]
     content = yaml.safe_load(open(explanations, encoding="utf-8"))
-    told = content["steps"]
+    explained = told(content)
+    count = len(content["steps"])
     before, steps = split(read_recording(out, timing))
-    if len(steps) != len(told):
-        sys.exit(f"The recording has {len(steps)} steps, but {len(told)} are explained")
-    if any(step.get("hidden") for step in told):
-        sys.exit("Hidden steps are not supported yet")
-    texts = [step["speech"].strip() for step in told]
+    if len(steps) != count:
+        sys.exit(f"The recording has {len(steps)} steps, but {count} are explained")
+    # Nothing is written while the picture before a step is explained.
+    steps = [[] if early else steps[number - 1] for number, early, _, _ in explained]
+    texts = [text for _, _, _, text in explained]
     files = [speech_file(speech_folder, text, language, voice) for text in texts]
     speeches = [duration(file) for file in files]
     writes, starts, skipped, length = plan(before, steps, speeches)
@@ -314,8 +315,8 @@ def main():
     captions.write_text(subtitles(starts, texts, speeches), encoding="utf-8")
     chapters = video.with_suffix(".chapters")
     chapters.write_text(";FFMETADATA1\ntitle=" + content["title"] + "\n" + "".join(
-        f"[CHAPTER]\nTIMEBASE=1/1000\nSTART={round(start * 1000)}\nEND={round(end * 1000)}\ntitle={step['bubble']}\n"
-        for start, end, step in zip(starts, starts[1:] + [length], told)), encoding="utf-8")
+        f"[CHAPTER]\nTIMEBASE=1/1000\nSTART={round(start * 1000)}\nEND={round(end * 1000)}\ntitle={bubble}\n"
+        for start, end, (_, _, bubble, _) in zip(starts, starts[1:] + [length], explained)), encoding="utf-8")
 
     command = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{WIDTH}x{HEIGHT}",
                "-r", str(FPS), "-i", "-", "-i", str(captions), "-i", str(chapters)]
@@ -345,12 +346,12 @@ def main():
         if fresh:
             screen.write(fresh)
         step = sum(start <= now for start in starts) - 1
-        bubble = told[step]["bubble"] if step >= 0 else None
+        number, _, bubble, _ = explained[step] if step >= 0 else (0, False, None, "")
         alpha = min(1.0, (now - starts[step]) / 0.4) if step >= 0 else 0.0
         speed = next(((SKIPPED[language], factor) for begin, end, factor in skipped if begin <= now < end), None)
         state = (step, alpha, speed)
         if fresh or state != shown:
-            draw(context, screen, content["title"], bubble, alpha, step + 1, len(told), speed)
+            draw(context, screen, content["title"], bubble, alpha, number, count, speed)
             surface.flush()
             shown = state
         encoder.stdin.write(surface.get_data())

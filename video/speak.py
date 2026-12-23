@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Speaks the explanations of a journey with ElevenLabs, one file per step.
+"""Speaks the explanations of a journey with ElevenLabs, one file per explanation.
 
     speak.py <explanations.yaml> <language> <voice id> <folder> < key
 
@@ -22,6 +22,18 @@ def speech_file(folder, text, language, voice):
     return pathlib.Path(folder) / f"{name}.mp3"
 
 
+def told(content):
+    """Returns the explanations in their order, each with the number of its step and whether it comes before the step."""
+    result = []
+    for number, step in enumerate(content["steps"], 1):
+        if step.get("hidden"):
+            sys.exit("Hidden steps are not supported yet")
+        if "before" in step:
+            result.append((number, True, step["before"]["bubble"], step["before"]["speech"].strip()))
+        result.append((number, False, step["bubble"], step["speech"].strip()))
+    return result
+
+
 def speak(text, language, voice, key):
     request = urllib.request.Request(
         f"https://api.elevenlabs.io/v1/text-to-speech/{voice}?output_format=mp3_44100_128",
@@ -38,14 +50,11 @@ def main():
     explanations, language, voice, folder = sys.argv[1:]
     key = sys.stdin.readline().strip()
     pathlib.Path(folder).mkdir(parents=True, exist_ok=True)
-    for step in yaml.safe_load(open(explanations, encoding="utf-8"))["steps"]:
-        if step.get("hidden"):
-            continue
-        text = step["speech"].strip()
+    for _, _, bubble, text in told(yaml.safe_load(open(explanations, encoding="utf-8"))):
         file = speech_file(folder, text, language, voice)
         if not file.exists():
             file.write_bytes(speak(text, language, voice, key))
-            print(f"spoken: {step['bubble']}")
+            print(f"spoken: {bubble}")
 
 
 if __name__ == "__main__":

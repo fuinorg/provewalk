@@ -54,6 +54,8 @@ steps:
 
 - **Bubble:** a few words, readable at a glance.
 - **Speech:** one to three sentences that explain the purpose, not just the click.
+- **Before:** an optional bubble and speech about the picture as it is. It stays until they have ended, and only then the
+  step begins.
 - **Zoom:** an optional control or region to enlarge.
 - **The file repeats every sentence in the order of the journey.** A changed, moved, new, or removed sentence is an error in
   `provewalk check`, and `provewalk present` does not start. A changed sentence is shown beside the old one, so that

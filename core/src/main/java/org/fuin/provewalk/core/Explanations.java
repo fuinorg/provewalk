@@ -26,11 +26,21 @@ public final class Explanations {
     }
 
     /** What the viewer is told about a sentence, or that the sentence is hidden. */
-    private record Explained(@Nullable String step, @Nullable String bubble, @Nullable String speech,
-            @Nullable String zoom, boolean hidden) {
+    private record Explained(@Nullable String step, @Nullable Before before, @Nullable String bubble,
+            @Nullable String speech, @Nullable String zoom, boolean hidden) {
 
         private boolean complete() {
-            return hidden ? bubble == null && speech == null && zoom == null : hasText(bubble) && hasText(speech);
+            return hidden
+                    ? before == null && bubble == null && speech == null && zoom == null
+                    : hasText(bubble) && hasText(speech) && (before == null || before.complete());
+        }
+    }
+
+    /** What the viewer is told about the picture as it is before the step begins. */
+    private record Before(@Nullable String bubble, @Nullable String speech) {
+
+        private boolean complete() {
+            return hasText(bubble) && hasText(speech);
         }
     }
 

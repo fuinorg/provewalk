@@ -15,20 +15,16 @@ public final class Context {
 
     private final Bindings.OpenSurfaces surfaces;
 
-    private final Timeline timeline;
-
     private final BiConsumer<String, String> resultSaver;
 
     private final Consumer<Checkpoint.Resource> register;
 
     Context(Call call, Map<String, String> earlierResults, Bindings bindings, Bindings.OpenSurfaces surfaces,
-            Timeline timeline, BiConsumer<String, String> resultSaver,
-            Consumer<Checkpoint.Resource> register) {
+            BiConsumer<String, String> resultSaver, Consumer<Checkpoint.Resource> register) {
         this.call = call;
         this.earlierResults = Map.copyOf(earlierResults);
         this.bindings = bindings;
         this.surfaces = surfaces;
-        this.timeline = timeline;
         this.resultSaver = resultSaver;
         this.register = register;
     }
@@ -86,10 +82,5 @@ public final class Context {
                     "Module \"" + call.moduleId() + "\" does not declare the surface interface " + type.getName());
         }
         return surfaces.surface(type, value(Step.SURFACE_PARAMETER));
-    }
-
-    /** Returns the timeline of the run. */
-    public Timeline timeline() {
-        return timeline;
     }
 }

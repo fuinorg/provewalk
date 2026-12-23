@@ -10,8 +10,5 @@ public enum ModuleKind {
     WAIT,
 
     /** The environment is prepared, checked, or cleaned up. */
-    ENVIRONMENT,
-
-    /** Something goes wrong on purpose. */
-    DISRUPTION
+    ENVIRONMENT
 }

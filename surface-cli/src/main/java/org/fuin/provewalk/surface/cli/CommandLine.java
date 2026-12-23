@@ -1,5 +1,6 @@
 package org.fuin.provewalk.surface.cli;
 
+import java.io.File;
 import java.io.IOException;
 import java.lang.ProcessBuilder.Redirect;
 import java.nio.charset.StandardCharsets;
@@ -14,6 +15,9 @@ import org.fuin.provewalk.core.Timeline;
 
 /** Runs commands on this machine. Only a command that asks something gets a terminal. */
 public final class CommandLine {
+
+    /** A command that reads although nobody answers it finds the end at once. */
+    private static final Redirect NOTHING = Redirect.from(new File("/dev/null"));
 
     private final Optional<Timeline> timeline;
 
@@ -54,7 +58,7 @@ public final class CommandLine {
         try {
             return run(command, files);
         } finally {
-            for (final String name : List.of("in", "out", "err")) {
+            for (final String name : List.of("out", "err")) {
                 Files.deleteIfExists(files.resolve(name));
             }
             Files.delete(files);
@@ -81,13 +85,10 @@ public final class CommandLine {
 
     private CommandResult run(Command command, Path files)
             throws IOException, InterruptedException, CommandFailedException {
-        final Path in = Files.writeString(files.resolve("in"), command.input().orElse(""));
         final Path out = files.resolve("out");
         final Path err = files.resolve("err");
-        final Optional<Redirect> typed =
-                command.input().isPresent() ? Optional.empty() : terminal.flatMap(VisibleTerminal::input);
         final ProcessBuilder builder = new ProcessBuilder(command.words())
-                .redirectInput(typed.orElse(Redirect.from(in.toFile())))
+                .redirectInput(terminal.flatMap(VisibleTerminal::input).orElse(NOTHING))
                 .redirectOutput(terminal.map(VisibleTerminal::output).orElse(Redirect.to(out.toFile())))
                 .redirectError(terminal.map(VisibleTerminal::output).orElse(Redirect.to(err.toFile())));
         command.directory().ifPresent(directory -> builder.directory(directory.toFile()));

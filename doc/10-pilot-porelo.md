@@ -151,7 +151,7 @@ deny`, which blocks unexpected connections without asking.
 With `--prompt`, the agent runs without a terminal of its own. The command shows what it did when it is done. Ctrl+C there
 ends the agent, so the first terminal stays open.
 
-**Results saved in the checkpoint:** checkout, `origin`, task, initial commit, waiting commit.
+**Results saved in the checkpoint:** checkout, `origin`, task, initial commit.
 
 ## 5. Journey P2: Review the new code in IntelliJ
 

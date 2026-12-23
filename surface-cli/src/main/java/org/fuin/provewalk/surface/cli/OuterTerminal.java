@@ -80,10 +80,7 @@ final class OuterTerminal {
 
     /** Reads or changes the settings of the terminal. The result is empty if there is none. */
     static Optional<String> stty(String... arguments) throws IOException, InterruptedException {
-        final String[] words = new String[arguments.length + 1];
-        words[0] = "stty";
-        System.arraycopy(arguments, 0, words, 1, arguments.length);
-        final Process stty = new ProcessBuilder(words)
+        final Process stty = new ProcessBuilder(Command.of("stty").with(arguments).words())
                 .redirectInput(Redirect.INHERIT).redirectError(Redirect.DISCARD).start();
         final String answer = new String(stty.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
         return stty.waitFor() == 0 ? Optional.of(answer) : Optional.empty();

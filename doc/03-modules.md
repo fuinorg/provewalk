@@ -22,6 +22,8 @@
 | Environment | Prepare, check, or clean up | Restore a snapshot |
 | Disruption | Something goes wrong on purpose | Restart the server during a job |
 
+The code does not distinguish disruptions yet; no journey has one.
+
 Modules can use **submodules** to reach a starting point, such as opening a project or scrolling to a control. Long
 sequences are split into several modules so that a stop does not cost half a journey.
 
@@ -37,6 +39,7 @@ Every outcome is described along two dimensions.
 | Display | An independent reader | The surface |
 
 A display check catches an interface that shows incorrect data even though the underlying state is correct.
+The code does not mark display checks yet; no journey has one.
 
 **How long it holds**
 
@@ -96,8 +99,7 @@ public final class ApproveDocument implements Module {
 ```
 
 - `ApprovalSurface` has one implementation per supported surface. The entry and outcome stay the same for all of them.
-- `Condition.equal` reports the expected and the actual value. `Outcome.temporary` describes a transient outcome, and
-  `displayed()` marks a display check.
+- `Condition.equal` reports the expected and the actual value. `Outcome.temporary` describes a transient outcome.
 - Without `within`, an outcome is read exactly once.
 - `context.saveResult` saves a named value, and `context.result` reads one from an earlier module. A name belongs to
   the module that saves it first.

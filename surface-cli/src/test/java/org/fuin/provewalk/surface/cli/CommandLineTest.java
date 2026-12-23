@@ -20,13 +20,13 @@ class CommandLineTest {
     private final CommandLine commandLine = CommandLine.unrecorded();
 
     @Test
-    void passesInputDirectoryAndWordsUnchanged() throws Exception {
+    void passesDirectoryAndWordsUnchangedAndNoInput() throws Exception {
         final CommandResult result = commandLine.run(
-                Command.of("sh", "-c", "cat; pwd; echo \"$1\"; echo problem >&2; exit 3", "sh", "a  $b")
-                        .in(directory.toRealPath()).reading("from input\n"));
+                Command.of("sh", "-c", "cat; pwd; echo \"$1\"; echo problem >&2; exit 3").with("sh", "a  $b")
+                        .in(directory.toRealPath()));
 
         assertThat(result.exitCode()).isEqualTo(3);
-        assertThat(result.out()).isEqualTo("from input\n" + directory.toRealPath() + "\na  $b\n");
+        assertThat(result.out()).isEqualTo(directory.toRealPath() + "\na  $b\n");
         assertThat(result.err()).isEqualTo("problem\n");
         assertThatThrownBy(result::orThrow).isInstanceOf(CommandFailedException.class)
                 .hasMessageContaining("exit code 3").hasMessageContaining("problem");

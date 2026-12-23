@@ -11,11 +11,10 @@ public final class Outcome {
      * One verified statement.
      *
      * @param condition What must hold.
-     * @param subject What is verified.
      * @param durability How long it holds.
      * @param limit Time after the action within which the condition must begin to hold; zero means at once.
      */
-    public record Expectation(Condition condition, Subject subject, Durability durability, Duration limit) {
+    public record Expectation(Condition condition, Durability durability, Duration limit) {
     }
 
     private final List<Expectation> expectations;
@@ -45,14 +44,7 @@ public final class Outcome {
     }
 
     private static Outcome of(Condition condition, Durability durability) {
-        return new Outcome(List.of(new Expectation(condition, Subject.WORLD, durability, Duration.ZERO)));
-    }
-
-    /** Marks all expectations so far as statements about what a surface shows. */
-    public Outcome displayed() {
-        return new Outcome(expectations.stream()
-                .map(e -> new Expectation(e.condition(), Subject.DISPLAY, e.durability(), e.limit()))
-                .toList());
+        return new Outcome(List.of(new Expectation(condition, durability, Duration.ZERO)));
     }
 
     /** Sets the time limit of all expectations so far. */
@@ -61,7 +53,7 @@ public final class Outcome {
             throw new IllegalArgumentException("Negative time limit: " + limit);
         }
         return new Outcome(expectations.stream()
-                .map(e -> new Expectation(e.condition(), e.subject(), e.durability(), limit))
+                .map(e -> new Expectation(e.condition(), e.durability(), limit))
                 .toList());
     }
 

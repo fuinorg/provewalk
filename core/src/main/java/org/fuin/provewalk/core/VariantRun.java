@@ -168,7 +168,7 @@ final class VariantRun {
     }
 
     private Context context(Call call) {
-        return new Context(call, results, bindings, surfaces, timeline,
+        return new Context(call, results, bindings, surfaces,
                 (name, value) -> saveResult(call, name, value), resource -> register(call, resource));
     }
 

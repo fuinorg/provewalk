@@ -39,11 +39,6 @@ public final class Condition {
         });
     }
 
-    /** What the condition states. */
-    public String description() {
-        return description;
-    }
-
     /** Reads the state once and returns why the condition does not hold, or empty if it holds. */
     Optional<Mismatch> check() throws InterruptedException {
         try {

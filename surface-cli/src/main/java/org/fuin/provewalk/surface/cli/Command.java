@@ -7,20 +7,20 @@ import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * A command to run. The words are passed on as they are, without a shell.
  *
- * <p>Words appear in timelines and reports. A secret is therefore never one of them; it is passed as input.
+ * <p>Words appear in timelines and reports. A secret is therefore never one of them; it is an answer
+ * that is given secretly.
  *
  * @param words Program and arguments.
  * @param directory Where the command runs, or empty for the directory of this process.
- * @param input What the command reads from standard input, or empty for nothing.
  * @param limit Time after which the command is ended.
  * @param answers What a person answers when the command asks, in this order. Such a command gets a terminal of its own.
  */
-public record Command(List<String> words, Optional<Path> directory, Optional<String> input, Duration limit,
-        List<Answer> answers) {
+public record Command(List<String> words, Optional<Path> directory, Duration limit, List<Answer> answers) {
 
     /**
      * An answer to a question.
@@ -59,14 +59,16 @@ public record Command(List<String> words, Optional<Path> directory, Optional<Str
         if (words.isEmpty()) {
             throw new IllegalArgumentException("A command needs a program");
         }
-        if (input.isPresent() && !answers.isEmpty()) {
-            throw new IllegalArgumentException("A command either reads its input or asks at its terminal");
-        }
     }
 
-    /** Creates a command with a limit of 30 seconds and no input. */
+    /** Creates a command with a limit of 30 seconds. */
     public static Command of(String... words) {
-        return new Command(List.of(words), Optional.empty(), Optional.empty(), DEFAULT_LIMIT, List.of());
+        return of(List.of(words));
+    }
+
+    /** Creates a command with a limit of 30 seconds. */
+    public static Command of(List<String> words) {
+        return new Command(words, Optional.empty(), DEFAULT_LIMIT, List.of());
     }
 
     /** Creates a command from a line that needs a shell, such as one with a pipe. It is shown as this line. */
@@ -74,19 +76,19 @@ public record Command(List<String> words, Optional<Path> directory, Optional<Str
         return of(SHELL.get(0), SHELL.get(1), line);
     }
 
-    /** Runs in this directory. */
-    public Command in(Path newDirectory) {
-        return new Command(words, Optional.of(newDirectory), input, limit, answers);
+    /** Adds words at the end. */
+    public Command with(String... more) {
+        return new Command(Stream.concat(words.stream(), Stream.of(more)).toList(), directory, limit, answers);
     }
 
-    /** Gives the command this text to read. */
-    public Command reading(String newInput) {
-        return new Command(words, directory, Optional.of(newInput), limit, answers);
+    /** Runs in this directory. */
+    public Command in(Path newDirectory) {
+        return new Command(words, Optional.of(newDirectory), limit, answers);
     }
 
     /** Ends the command after this time. */
     public Command within(Duration newLimit) {
-        return new Command(words, directory, input, newLimit, answers);
+        return new Command(words, directory, newLimit, answers);
     }
 
     /** Runs the command at a terminal and gives this answer once the question appears. */
@@ -102,7 +104,7 @@ public record Command(List<String> words, Optional<Path> directory, Optional<Str
     private Command answering(Answer answer) {
         final List<Answer> all = new ArrayList<>(answers);
         all.add(answer);
-        return new Command(words, directory, input, limit, all);
+        return new Command(words, directory, limit, all);
     }
 
     /** The words as a person would type them, with quotes where a shell needs them. */

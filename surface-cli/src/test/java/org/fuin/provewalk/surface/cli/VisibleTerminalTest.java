@@ -69,4 +69,30 @@ class VisibleTerminalTest {
 
         assertThat(Files.readString(screen)).contains("Sure? yes\r\ngot yes\r\n");
     }
+
+    @Test
+    void givesACommandTheTerminalOfThisProcessForReadingAndWriting(@TempDir Path directory) throws Exception {
+        final Path typescript = directory.resolve("typescript");
+        final String classPath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
+
+        final ProcessBuilder builder = new ProcessBuilder("script", "--quiet", "--return", "--command",
+                "exec \"$JAVA\" " + AtATerminal.class.getName().replace("$", "\\$"), typescript.toString())
+                .redirectInput(ProcessBuilder.Redirect.from(new java.io.File("/dev/null")))
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD);
+        builder.environment().put("JAVA", Path.of(System.getProperty("java.home"), "bin", "java").toString());
+        builder.environment().put("CLASSPATH", classPath);
+
+        assertThat(builder.start().waitFor()).isZero();
+        assertThat(Files.readString(typescript)).contains("terminal-0 terminal-1 terminal-2");
+    }
+
+    /** Started in a terminal of its own by the test above. */
+    static final class AtATerminal {
+
+        public static void main(String[] args) throws Exception {
+            CommandLine.unrecorded()
+                    .visibleIn(VisibleTerminal.ofThisProcess(Path.of("/"), VisibleTerminal.Pace.NONE))
+                    .run(Command.of("sh", "-c", "for i in 0 1 2; do [ -t $i ] && printf 'terminal-%s ' $i; done; echo"));
+        }
+    }
 }

@@ -5,6 +5,7 @@ import java.io.PrintStream;
 import java.io.Writer;
 import java.lang.ProcessBuilder.Redirect;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.time.Duration;
 
 /** A terminal in which a viewer watches how commands are typed and what they answer. */
@@ -38,6 +39,8 @@ public final class VisibleTerminal {
 
     private final PrintStream screen;
 
+    private final Optional<Redirect> input;
+
     private final Redirect output;
 
     private final Path home;
@@ -55,7 +58,12 @@ public final class VisibleTerminal {
      * @param pace How fast it is.
      */
     public VisibleTerminal(PrintStream screen, Redirect output, Path home, Pace pace) {
+        this(screen, Optional.empty(), output, home, pace);
+    }
+
+    private VisibleTerminal(PrintStream screen, Optional<Redirect> input, Redirect output, Path home, Pace pace) {
         this.screen = screen;
+        this.input = input;
         this.output = output;
         this.home = home;
         this.pace = pace;
@@ -63,12 +71,13 @@ public final class VisibleTerminal {
     }
 
     /**
-     * The terminal in which this process runs. Commands write to it directly and see a real terminal.
+     * The terminal in which this process runs. Commands read from it and write to it directly. Many use
+     * colors only if both lead to a terminal.
      *
      * @param home Directory in which the terminal starts, shown as {@code ~}.
      */
     public static VisibleTerminal ofThisProcess(Path home, Pace pace) {
-        return new VisibleTerminal(System.out, Redirect.INHERIT, home, pace);
+        return new VisibleTerminal(System.out, Optional.of(Redirect.INHERIT), Redirect.INHERIT, home, pace);
     }
 
     /** Empties the screen and shows the prompt. */
@@ -118,6 +127,11 @@ public final class VisibleTerminal {
         screen.print('\n');
         prompt();
         pause(pace.reading());
+    }
+
+    /** Where commands without an input of their own read from, if not from an empty one. */
+    Optional<Redirect> input() {
+        return input;
     }
 
     /** Where commands write to. */

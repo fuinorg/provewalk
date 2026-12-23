@@ -65,8 +65,10 @@ public final class CommandLine {
         final Path err = files.resolve("err");
         final Path typescript = files.resolve("typescript");
         final boolean asks = !command.answers().isEmpty();
+        final Optional<Redirect> typed =
+                command.input().isPresent() ? Optional.empty() : terminal.flatMap(VisibleTerminal::input);
         final ProcessBuilder builder = new ProcessBuilder(asks ? Dialog.words(command, typescript) : command.words())
-                .redirectInput(asks ? Redirect.PIPE : Redirect.from(in.toFile()))
+                .redirectInput(asks ? Redirect.PIPE : typed.orElse(Redirect.from(in.toFile())))
                 .redirectOutput(terminal.map(VisibleTerminal::output).orElse(Redirect.to(out.toFile())))
                 .redirectError(terminal.map(VisibleTerminal::output).orElse(Redirect.to(err.toFile())));
         if (asks) {

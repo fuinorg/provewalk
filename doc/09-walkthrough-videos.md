@@ -64,7 +64,9 @@ steps:
   somebody looks whether the speech is still right. `provewalk run` does not need explanations.
 - **A sentence with placeholders** is repeated with its placeholders.
 - `hidden: true` instead of bubble and speech marks a sentence that the viewer does not see.
-- A pronunciation list covers product names and technical terms.
+- **Pronunciation:** `pronunciation.<language>.yaml` beside the explanations names words that the voice gets in another
+  spelling, such as `utils4j: "Utils for Jay"`. It covers product names and technical terms. Bubbles and subtitles keep
+  the original.
 
 Steps that only prepare the environment can be hidden. They run before the recording starts.
 

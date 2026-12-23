@@ -23,7 +23,7 @@ gi.require_version("Vte", "2.91")
 gi.require_version("PangoCairo", "1.0")
 from gi.repository import Gdk, Gtk, Pango, PangoCairo, Vte  # noqa: E402
 
-from speak import speech_file, told  # noqa: E402
+from speak import pronunciation, speech_file, spoken, told  # noqa: E402
 
 FPS = 25
 WIDTH, HEIGHT = 1920, 1080
@@ -312,7 +312,8 @@ def main():
     # Nothing is written while the picture before a step is explained.
     steps = [[] if early else steps[number - 1] for number, early, _, _ in explained]
     texts = [text for _, _, _, text in explained]
-    files = [speech_file(speech_folder, text, language, voice) for text in texts]
+    words = pronunciation(explanations, language)
+    files = [speech_file(speech_folder, spoken(text, words), language, voice) for text in texts]
     speeches = [duration(file) for file in files]
     writes, starts, skipped, length = plan(before, steps, speeches, typing)
 

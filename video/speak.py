@@ -3,11 +3,13 @@
 
     speak.py <explanations.yaml> <language> <voice id> <folder> < key
 
+A file pronunciation.<language>.yaml beside the explanations names words that the voice gets in another spelling.
 The key is read from standard input. Speech that was made before is kept: its name comes from the text and the voice.
 """
 import hashlib
 import json
 import pathlib
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -34,6 +36,26 @@ def told(content):
     return result
 
 
+def pronunciation(explanations, language):
+    """Returns the words the voice gets in another spelling. A language without such a file has none."""
+    file = pathlib.Path(explanations).parent / f"pronunciation.{language}.yaml"
+    if not file.exists():
+        return {}
+    words = yaml.safe_load(file.read_text(encoding="utf-8"))
+    if not isinstance(words, dict) or not all(isinstance(w, str) and w and isinstance(s, str) and s
+                                              for w, s in words.items()):
+        sys.exit(f"{file}: every line must be a word and its spelling for the voice")
+    return words
+
+
+def spoken(text, words):
+    """Returns the text as the voice gets it. Only whole words are replaced; the subtitles keep the original."""
+    if not words:
+        return text
+    pattern = r"(?<!\w)(" + "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True)) + r")(?!\w)"
+    return re.sub(pattern, lambda found: words[found[0]], text)
+
+
 def speak(text, language, voice, key):
     request = urllib.request.Request(
         f"https://api.elevenlabs.io/v1/text-to-speech/{voice}?output_format=mp3_44100_128",
@@ -49,8 +71,10 @@ def speak(text, language, voice, key):
 def main():
     explanations, language, voice, folder = sys.argv[1:]
     key = sys.stdin.readline().strip()
+    words = pronunciation(explanations, language)
     pathlib.Path(folder).mkdir(parents=True, exist_ok=True)
     for _, _, bubble, text in told(yaml.safe_load(open(explanations, encoding="utf-8"))):
+        text = spoken(text, words)
         file = speech_file(folder, text, language, voice)
         if not file.exists():
             file.write_bytes(speak(text, language, voice, key))

@@ -101,6 +101,7 @@ class MainTest {
     void refusesWithoutActing() throws Exception {
         assertThat(execute("run", journey("nonsense"))).isEqualTo(Main.REFUSED);
         assertThat(execute("run", "missing.feature")).isEqualTo(Main.REFUSED);
+        assertThat(execute("present", journey("the answer is 42"))).isEqualTo(Main.REFUSED);
         assertThat(execute("jump", "x")).isEqualTo(Main.REFUSED);
         assertThat(execute()).isEqualTo(Main.REFUSED);
         assertThat(new Main(new PrintStream(output), directory, List.of()).execute("run", "x"))

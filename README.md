@@ -11,7 +11,8 @@ instead of starting over. The same journeys can be turned into narrated videos t
 [![LGPLv3 License](https://img.shields.io/badge/license-LGPLv3-blue.svg)](LICENSE)
 
 **Status:** early development. The `provewalk` command validates, runs, and resumes journeys on one machine through the
-`cli` surface, writes checkpoints and timelines, and removes what a run created. There is no video yet. The documents below describe
+`cli` surface, writes checkpoints and timelines, and removes what a run created. `provewalk present` plays a
+journey for a viewer by typing its commands into the terminal. Nothing is recorded yet. The documents below describe
 the target. [Chapter 07](doc/07-architecture.md) states which building blocks have been tried in prototypes.
 
 ## The idea in brief

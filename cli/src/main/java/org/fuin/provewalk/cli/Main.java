@@ -9,11 +9,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.ServiceLoader;
+import org.fuin.provewalk.core.Bindings;
 import org.fuin.provewalk.core.Call;
 import org.fuin.provewalk.core.Checkpoint;
 import org.fuin.provewalk.core.InvalidJourneyException;
 import org.fuin.provewalk.core.Journey;
 import org.fuin.provewalk.core.JourneyReader;
+import org.fuin.provewalk.core.Presentation;
 import org.fuin.provewalk.core.Project;
 import org.fuin.provewalk.core.RunFiles;
 import org.fuin.provewalk.core.RunListener;
@@ -38,6 +40,7 @@ public final class Main {
     private static final String USAGE = """
             Usage: provewalk check <journey>   Validate without acting
                    provewalk run <journey>     Run all variants from the beginning
+                   provewalk present <journey> Run it for a viewer, visibly in this terminal
                    provewalk resume <run>      Continue a stopped run where it ended
                    provewalk clean <run>       Remove everything a run created
 
@@ -65,7 +68,7 @@ public final class Main {
     }
 
     int execute(String... args) throws IOException {
-        if (args.length != 2 || !List.of("check", "run", "resume", "clean").contains(args[0])) {
+        if (args.length != 2 || !List.of("check", "run", "present", "resume", "clean").contains(args[0])) {
             out.print(USAGE);
             return REFUSED;
         }
@@ -77,16 +80,26 @@ public final class Main {
         return switch (args[0]) {
             case "resume" -> resume(project, args[1]);
             case "clean" -> clean(project, args[1]);
-            default -> play(project, Path.of(args[1]), args[0].equals("check"));
+            case "present" -> present(project, Path.of(args[1]));
+            default -> play(project, project.bindings(), new Printer(), Path.of(args[1]), args[0].equals("check"));
         };
     }
 
-    private int play(Project project, Path file, boolean checkOnly) throws IOException {
+    private int present(Project project, Path file) throws IOException {
+        final Optional<Presentation> presentation = project.presentation();
+        if (presentation.isEmpty()) {
+            out.println("This project has no presentation");
+            return REFUSED;
+        }
+        return play(project, presentation.get().bindings(), new Presenter(presentation.get().scenes()), file, false);
+    }
+
+    private int play(Project project, Bindings bindings, RunListener listener, Path file, boolean checkOnly)
+            throws IOException {
         if (!Files.isRegularFile(file)) {
             out.println("No such journey: " + file);
             return REFUSED;
         }
-        final var bindings = project.bindings();
         final Journey journey;
         try {
             journey = new JourneyReader(project.modules(), bindings).read(file);
@@ -98,7 +111,7 @@ public final class Main {
             out.println(journey.id() + " is valid: " + count(journey.variants().size(), "variant"));
             return OK;
         }
-        final List<RunResult> results = new Runner(bindings, runs, new Printer()).run(journey);
+        final List<RunResult> results = new Runner(bindings, runs, listener).run(journey);
         final int left = journey.variants().size() - results.size();
         if (left > 0) {
             out.println(count(left, "variant") + " did not run");
@@ -166,6 +179,38 @@ public final class Main {
 
     private static String seconds(Duration duration) {
         return String.format(Locale.ROOT, "%.1f s", duration.toMillis() / 1000.0);
+    }
+
+    /** Leaves the screen to the scenes until the run has ended. */
+    private final class Presenter implements RunListener {
+
+        private final RunListener scenes;
+
+        private Presenter(RunListener scenes) {
+            this.scenes = scenes;
+        }
+
+        @Override
+        public void runStarted(String run, Journey journey, Variant variant) {
+            scenes.runStarted(run, journey, variant);
+        }
+
+        @Override
+        public void moduleStarted(Call call) {
+            scenes.moduleStarted(call);
+        }
+
+        @Override
+        public void modulePassed(Call call, Duration duration) {
+            scenes.modulePassed(call, duration);
+        }
+
+        @Override
+        public void runEnded(RunResult result) {
+            scenes.runEnded(result);
+            out.println();
+            new Printer().runEnded(result);
+        }
     }
 
     private final class Printer implements RunListener {

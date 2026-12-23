@@ -70,6 +70,10 @@ Steps that only prepare the environment can be hidden. They run before the recor
 If a module fails, no video is produced. A presentation run never counts as acceptance, because its timing differs from
 a test run.
 
+**The visible terminal** is the one in which `provewalk present` runs. The runner draws the prompt and types each command,
+and the command itself runs in this terminal and writes to it directly. A project adds scenes before and after a module,
+such as a command that shows a result to the viewer. The outcome is still verified by the readers.
+
 **Waiting periods**, such as an IDE starting, are shortened in the rendering. The video shows that time was skipped.
 
 ## 5. Timeline

@@ -93,7 +93,7 @@ public final class Main {
         if (journey.isEmpty() || explained(journey.get()).isEmpty()) {
             return REFUSED;
         }
-        return play(presentation.get().bindings(), new Presenter(presentation.get().scenes(), new Printer(out)),
+        return play(presentation.get().bindings(), new Presenter(presentation.get().scenes(), out),
                 journey.get());
     }
 

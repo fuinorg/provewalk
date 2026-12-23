@@ -18,6 +18,7 @@ import org.fuin.provewalk.core.ModuleCatalog;
 import org.fuin.provewalk.core.Outcome;
 import org.fuin.provewalk.core.Presentation;
 import org.fuin.provewalk.core.Project;
+import org.fuin.provewalk.core.RecordingMark;
 import org.fuin.provewalk.core.RunListener;
 import org.fuin.provewalk.core.Step;
 import org.junit.jupiter.api.Test;
@@ -104,6 +105,15 @@ class MainTest {
         assertThat(main(WITH_PRESENTATION).execute("present", journey)).as("presenting").isEqualTo(Main.REFUSED);
         assertThat(directory.resolve("runs")).as("nothing acted").doesNotExist();
         assertThat(execute("run", journey)).as("a test needs no explanation").isEqualTo(Main.OK);
+    }
+
+    @Test
+    void presentingMarksTheStepsForARecording() throws Exception {
+        assertThat(main(WITH_PRESENTATION).execute("present", journey("the answer is 42"))).as("presenting")
+                .isEqualTo(Main.OK);
+
+        assertThat(output.toString(StandardCharsets.UTF_8)).as("the step, and an end before the report")
+                .containsSubsequence(RecordingMark.step(1), RecordingMark.END, "PASSED");
     }
 
     @Test

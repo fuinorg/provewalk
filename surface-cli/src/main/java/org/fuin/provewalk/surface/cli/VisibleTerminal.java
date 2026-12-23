@@ -5,8 +5,9 @@ import java.io.InputStream;
 import java.io.PrintStream;
 import java.lang.ProcessBuilder.Redirect;
 import java.nio.file.Path;
-import java.util.Optional;
 import java.time.Duration;
+import java.util.Optional;
+import org.fuin.provewalk.core.RecordingMark;
 
 /** A terminal in which a viewer watches how commands are typed and what they answer. */
 public final class VisibleTerminal {
@@ -90,7 +91,7 @@ public final class VisibleTerminal {
     public void note(String text) throws InterruptedException {
         screen.print("\r" + NOTE + "# " + text + PLAIN + "\n\n");
         prompt();
-        pause(pace.reading());
+        read();
     }
 
     /**
@@ -114,16 +115,18 @@ public final class VisibleTerminal {
      * not pressed.
      */
     void answer(String text, Audience.Keyboard keyboard) throws IOException, InterruptedException {
-        pause(pace.reading());
+        read();
         for (final int character : text.codePoints().toArray()) {
             keyboard.type(Character.toString(character));
             pause(pace.key());
         }
         pause(pace.enter());
+        mark(RecordingMark.WAITING);
     }
 
     /** Leaves the viewer time to read what is on the screen. */
     public void read() throws InterruptedException {
+        mark(RecordingMark.WATCHING);
         pause(pace.reading());
     }
 
@@ -141,7 +144,7 @@ public final class VisibleTerminal {
     void ended() throws InterruptedException {
         screen.print('\n');
         prompt();
-        pause(pace.reading());
+        read();
     }
 
     /** Where commands without an input of their own read from, if not from an empty one. */
@@ -155,6 +158,7 @@ public final class VisibleTerminal {
     }
 
     private void line(String text) throws InterruptedException {
+        mark(RecordingMark.WATCHING);
         pause(pace.thinking());
         for (final int character : text.codePoints().toArray()) {
             screen.print(Character.toString(character));
@@ -163,6 +167,11 @@ public final class VisibleTerminal {
         }
         pause(pace.enter());
         screen.print('\n');
+        mark(RecordingMark.WAITING);
+    }
+
+    private void mark(String mark) {
+        screen.print(mark);
         screen.flush();
     }
 

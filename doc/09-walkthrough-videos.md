@@ -24,8 +24,11 @@ Explanations -> Speech -> Presentation run -> Recording + Timeline -> Rendering 
 4. **Timeline:** The runner writes down what happened when and where on the screen.
 5. **Rendering:** Pointer, bubbles, zoom, speech, and subtitles are added from the timeline.
 
-Recording and rendering are separate. A changed bubble or pointer style only needs a new rendering. A changed
-explanation needs a new run only if the new speech no longer fits the recorded pauses.
+Recording and rendering are separate. A changed bubble or pointer style only needs a new rendering.
+
+**For a terminal, this order is simpler.** Its recording contains what was written and when, not pictures. Rendering draws
+the pictures, holds one until its speech has ended, and shortens waiting. So one recording serves all languages, and a
+changed explanation needs no new run. [`video`](../video/README.md) is the first version of it.
 
 ## 3. Explanations
 

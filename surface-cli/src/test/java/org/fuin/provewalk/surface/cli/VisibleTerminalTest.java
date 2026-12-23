@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import org.fuin.provewalk.core.RecordingMark;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -38,7 +39,7 @@ class VisibleTerminalTest {
             result = commandLine.run(Command.of("sh", "-c", "exit 3").in(project));
         }
 
-        final String plain = Files.readString(screen).replaceAll("\u001b\\[[0-9;]*[A-Za-z]", "");
+        final String plain = shown(screen).replaceAll("\u001b\\[[0-9;]*[A-Za-z]", "");
         assertThat(plain).as("the whole screen without colors").isEqualTo("""
                 ~ $ cd ~/project
                 ~/project $ echo hi
@@ -52,6 +53,8 @@ class VisibleTerminalTest {
                 ~/project $ sh -c 'exit 3'
 
                 ~/project $\s""");
+        assertThat(Files.readString(screen)).as("a recording knows when the viewer waits").containsSubsequence(
+                RecordingMark.WATCHING, "echo hi", RecordingMark.WAITING, "hi\n", RecordingMark.WATCHING);
         assertThat(result.exitCode()).as("the exit code of the last command").isEqualTo(3);
         assertThat(events).as("the timeline is the same as without a viewer")
                 .hasSize(9).startsWith("command", "process", "command-ended");
@@ -68,7 +71,7 @@ class VisibleTerminalTest {
                     .run(Command.of("sh", "-c", "printf 'Sure? '; read a; echo \"got $a\"").answering("Sure?", "yes"));
         }
 
-        assertThat(Files.readString(screen)).as("the terminal shows what is typed")
+        assertThat(shown(screen)).as("the terminal shows what is typed")
                 .contains("Sure? yes\r\ngot yes\r\n");
     }
 
@@ -87,7 +90,7 @@ class VisibleTerminalTest {
                 Files.createFile(go);
                 first.await("unseen");
                 commandLine.run(Command.of("echo", "second"));
-                assertThat(Files.readString(screen)).as("the first command goes on unseen")
+                assertThat(shown(screen)).as("the first command goes on unseen")
                         .containsSubsequence("begin", "# In a second terminal", "second\n")
                         .doesNotContain("unseen\r");
                 first.backTo("Back in the first terminal");
@@ -95,7 +98,7 @@ class VisibleTerminalTest {
             }
         }
 
-        assertThat(Files.readString(screen)).as("everything the first command wrote")
+        assertThat(shown(screen)).as("everything the first command wrote")
                 .containsSubsequence("# Back in the first terminal", "echo begin; while",
                 "begin\r", "unseen\r", "end\r");
     }
@@ -115,6 +118,11 @@ class VisibleTerminalTest {
         assertThat(builder.start().waitFor()).as("the program at the terminal").isZero();
         assertThat(Files.readString(typescript)).as("the command has a terminal for everything")
                 .contains("terminal-0 terminal-1 terminal-2");
+    }
+
+    /** Without the marks for a recording, which no terminal shows. */
+    private static String shown(Path screen) throws Exception {
+        return Files.readString(screen).replaceAll("\u001b]7391;[^\u0007]*\u0007", "");
     }
 
     /** Started in a terminal of its own by the test above. */

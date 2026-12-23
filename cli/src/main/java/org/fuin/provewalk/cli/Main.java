@@ -4,14 +4,10 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.ServiceLoader;
 import org.fuin.provewalk.core.Bindings;
-import org.fuin.provewalk.core.Call;
-import org.fuin.provewalk.core.Checkpoint;
 import org.fuin.provewalk.core.InvalidJourneyException;
 import org.fuin.provewalk.core.Journey;
 import org.fuin.provewalk.core.JourneyReader;
@@ -23,7 +19,6 @@ import org.fuin.provewalk.core.RunRefusedException;
 import org.fuin.provewalk.core.RunResult;
 import org.fuin.provewalk.core.RunStatus;
 import org.fuin.provewalk.core.Runner;
-import org.fuin.provewalk.core.Variant;
 
 /** Entry point of the {@code provewalk} command. */
 public final class Main {
@@ -81,7 +76,8 @@ public final class Main {
             case "resume" -> resume(project, args[1]);
             case "clean" -> clean(project, args[1]);
             case "present" -> present(project, Path.of(args[1]));
-            default -> play(project, project.bindings(), new Printer(), Path.of(args[1]), args[0].equals("check"));
+            case "check" -> check(project, Path.of(args[1]));
+            default -> play(project, project.bindings(), new Printer(out), Path.of(args[1]));
         };
     }
 
@@ -91,32 +87,42 @@ public final class Main {
             out.println("This project has no presentation");
             return REFUSED;
         }
-        return play(project, presentation.get().bindings(), new Presenter(presentation.get().scenes()), file, false);
+        return play(project, presentation.get().bindings(), new Presenter(presentation.get().scenes(), new Printer(out)), file);
     }
 
-    private int play(Project project, Bindings bindings, RunListener listener, Path file, boolean checkOnly)
-            throws IOException {
-        if (!Files.isRegularFile(file)) {
-            out.println("No such journey: " + file);
+    private int check(Project project, Path file) throws IOException {
+        final Optional<Journey> journey = read(project, project.bindings(), file);
+        journey.ifPresent(valid ->
+                out.println(valid.id() + " is valid: " + count(valid.variants().size(), "variant")));
+        return journey.isPresent() ? OK : REFUSED;
+    }
+
+    private int play(Project project, Bindings bindings, RunListener listener, Path file) throws IOException {
+        final Optional<Journey> read = read(project, bindings, file);
+        if (read.isEmpty()) {
             return REFUSED;
         }
-        final Journey journey;
-        try {
-            journey = new JourneyReader(project.modules(), bindings).read(file);
-        } catch (InvalidJourneyException ex) {
-            out.println(ex.getMessage());
-            return REFUSED;
-        }
-        if (checkOnly) {
-            out.println(journey.id() + " is valid: " + count(journey.variants().size(), "variant"));
-            return OK;
-        }
+        final Journey journey = read.get();
         final List<RunResult> results = new Runner(bindings, runs, listener).run(journey);
         final int left = journey.variants().size() - results.size();
         if (left > 0) {
             out.println(count(left, "variant") + " did not run");
         }
         return results.stream().allMatch(r -> r.status() == RunStatus.PASSED) ? OK : STOPPED;
+    }
+
+    /** Reads a journey, or says why it cannot be played. */
+    private Optional<Journey> read(Project project, Bindings bindings, Path file) throws IOException {
+        if (!Files.isRegularFile(file)) {
+            out.println("No such journey: " + file);
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(new JourneyReader(project.modules(), bindings).read(file));
+        } catch (InvalidJourneyException ex) {
+            out.println(ex.getMessage());
+            return Optional.empty();
+        }
     }
 
     private int resume(Project project, String run) throws IOException {
@@ -128,7 +134,7 @@ public final class Main {
         try {
             final Journey journey = new JourneyReader(project.modules(), bindings)
                     .read(Path.of(files.get().readCheckpoint().file()));
-            final RunResult result = new Runner(bindings, runs, new Printer()).resume(journey, files.get());
+            final RunResult result = new Runner(bindings, runs, new Printer(out)).resume(journey, files.get());
             return result.status() == RunStatus.PASSED ? OK : STOPPED;
         } catch (InvalidJourneyException | RunRefusedException ex) {
             out.println(ex.getMessage());
@@ -146,7 +152,7 @@ public final class Main {
             return REFUSED;
         }
         try {
-            new Runner(project.bindings(), runs, new Printer()).clean(files.get());
+            new Runner(project.bindings(), runs, new Printer(out)).clean(files.get());
         } catch (RunRefusedException ex) {
             out.println(ex.getMessage());
             return REFUSED;
@@ -175,80 +181,5 @@ public final class Main {
 
     private static String count(int number, String noun) {
         return number + " " + noun + (number == 1 ? "" : "s");
-    }
-
-    private static String seconds(Duration duration) {
-        return String.format(Locale.ROOT, "%.1f s", duration.toMillis() / 1000.0);
-    }
-
-    /** Leaves the screen to the scenes until the run has ended. */
-    private final class Presenter implements RunListener {
-
-        private final RunListener scenes;
-
-        private Presenter(RunListener scenes) {
-            this.scenes = scenes;
-        }
-
-        @Override
-        public void runStarted(String run, Journey journey, Variant variant) {
-            scenes.runStarted(run, journey, variant);
-        }
-
-        @Override
-        public void moduleStarted(Call call) {
-            scenes.moduleStarted(call);
-        }
-
-        @Override
-        public void modulePassed(Call call, Duration duration) {
-            scenes.modulePassed(call, duration);
-        }
-
-        @Override
-        public void runEnded(RunResult result) {
-            scenes.runEnded(result);
-            out.println();
-            new Printer().runEnded(result);
-        }
-    }
-
-    private final class Printer implements RunListener {
-
-        @Override
-        public void runStarted(String run, Journey journey, Variant variant) {
-            out.println(journey.name() + (variant.values().isEmpty() ? "" : " " + variant.values()));
-        }
-
-        @Override
-        public void moduleRechecked(Call call, String decision) {
-            out.println("  resumed " + call.step() + ": " + decision);
-        }
-
-        @Override
-        public void removed(Checkpoint.Resource resource) {
-            out.println("  removed " + resource.type() + " " + resource.name());
-        }
-
-        @Override
-        public void moduleWaiting(Call call, String reason, Duration elapsed) {
-            out.println("  waiting " + call.step() + " (" + seconds(elapsed) + "): " + reason);
-        }
-
-        @Override
-        public void modulePassed(Call call, Duration duration) {
-            out.println("  passed  " + call.step() + " (" + seconds(duration) + ")");
-        }
-
-        @Override
-        public void runEnded(RunResult result) {
-            result.stop().ifPresent(stop -> {
-                out.println("  STOPPED " + stop.call().step());
-                out.println("          during " + stop.phase().name().toLowerCase(Locale.ROOT) + ": "
-                        + stop.reason().replace("\n", "\n          "));
-                out.println("          Nothing was cleaned up.");
-            });
-            out.println(result.status() + (result.resumed() ? " after a resume, which is not a clean run" : "") + ", saved in " + result.files().directory());
-        }
     }
 }

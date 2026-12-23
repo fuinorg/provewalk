@@ -44,12 +44,12 @@ class VisibleTerminalTest {
                 ~/project $ echo hi
                 hi
 
-                ~/project $ sh -c basename $PWD
+                ~/project $ sh -c 'basename $PWD'
                 project
 
                 ~/project $ \r# A remark
 
-                ~/project $ sh -c exit 3
+                ~/project $ sh -c 'exit 3'
 
                 ~/project $\s""");
         assertThat(result.exitCode()).isEqualTo(3);

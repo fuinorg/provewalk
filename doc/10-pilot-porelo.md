@@ -29,8 +29,9 @@ P1 ends where P2 needs to begin: with Java code waiting at the gate. P2 reuses e
 - One Linux machine with the role `workstation`, used by one test account
 - A small existing Maven repository with a commit history, cloned from a local bare repository as its `origin`
 - No Porelo project file. The repository goes into Porelo's built-in project `default`, which is `guarded`.
-- A scripted agent instead of a real AI model, so runs are repeatable and cost nothing
-- No code host, network account, or access token
+- A real AI agent with an inexpensive model. The journey checks the workflow and never the exact code, so that it does not
+  depend on how the agent solves the task
+- No code host
 
 Not included: several machines, pull requests, rejecting work, Maven builds inside the container, and the Porelo
 desktop app.
@@ -44,7 +45,7 @@ greeting/
   src/test/java/com/example/GreetingTest.java
 ```
 
-The agent's task is to greet a person by name. Its prepared change modifies `Greeting.java` and `GreetingTest.java`.
+The agent's task is to greet a person by name, which means changing `Greeting.java` and `GreetingTest.java`.
 The change is small enough to understand at a glance, but it is real Java code with a meaningful diff. The repository
 and the change are kept as test data in `porelo-journeys`, where a regular Maven build proves that both versions
 compile and pass their tests.
@@ -57,8 +58,7 @@ Feature: First task in an existing Maven repository
   Scenario: An agent changes Java code and the change waits for review
     Given the environment is ready
     And the existing Maven repository "greeting"
-    When the person starts task "work" in "greeting" on cli
-    And the agent of "work" delivers the change "greet-by-name"
+    When the person starts task "work" in "greeting" on cli with the request "Let Greeting greet a person by name. Adapt the class and its test, then commit and push."
     Then the change of "work" waits at the gate
 ```
 
@@ -67,8 +67,7 @@ Feature: First task in an existing Maven repository
 | **Environment is ready** | Machine reachable | Restore and run the preflight check | All checks pass |
 | **Existing repository** | Directory does not exist | Create the `origin` and clone it | Checkout is clean and matches `origin` (lasting) |
 | **Start task** | Clean checkout, no task with this name | Run `porelo task start` in the checkout | Task is running in project `default` (transient); the repository is listed there (lasting) |
-| **Agent delivers a change** | Task is running | Apply the prepared change in the container, commit, and push | The push succeeds and creates one new commit at the gate (transient) |
-| **Change waits at the gate** (wait) | The agent has pushed | None | The waiting commit contains exactly the two Java files; the checkout and `origin` are unchanged |
+| **Change waits at the gate** (wait) | None | None | A commit that builds on the initial one waits. It changes both Java files and nothing outside `src`; the checkout and `origin` are unchanged |
 
 The last check is the point of the journey: **the new code exists, but it has not touched the person's repository.**
 
@@ -76,21 +75,13 @@ The last check is the point of the journey: **the new code exists, but it has no
 
 ```sh
 cd ~/greeting
-porelo task start work
+porelo task start work --agent claude --prompt 'Let Greeting greet a person by name. Adapt the class and its test, then commit and push.'
 ```
 
-**What the test adds:**
+**What the test adds:** `--model claude-haiku-5-5`, because the model is inexpensive and sufficient, and `--clearance
+deny`, which blocks unexpected connections without asking.
 
-```sh
-porelo task start work --agent stub --detach --clearance deny
-```
-
-The additional options select the test agent, return without opening a session, and block unexpected connections
-without asking.
-
-**The scripted agent:** Porelo's stub agent keeps the task running. Its built-in push writes only a timestamp file, so
-the module plays the agent's part itself: it runs `git apply`, `git commit`, and `git push` in the container as the
-user `agent`. The container, the gate, and the push are real; only the thinking is replaced.
+With a request, the agent runs without a terminal of its own. The command shows its work and ends when it is done.
 
 **Results saved in the checkpoint:** checkout, `origin`, task, initial commit, waiting commit.
 
@@ -102,8 +93,7 @@ Feature: Review the agent's Java code in IntelliJ
   Scenario: The person approves the change in the IDE
     Given the environment is ready
     And the existing Maven repository "greeting"
-    And the person starts task "work" in "greeting" on cli
-    And the agent of "work" delivers the change "greet-by-name"
+    And the person starts task "work" in "greeting" on cli with the request "Let Greeting greet a person by name. Adapt the class and its test, then commit and push."
     And the change of "work" waits at the gate
     When the person opens "greeting" on ide
     And the person opens the review of "work" on ide
@@ -140,8 +130,8 @@ steps of P1.
 | Scene | On screen | Bubble | Spoken explanation |
 |---|---|---|---|
 | **1** Starting point | Terminal in `greeting`, project files | An ordinary Maven project | This is a small Java project. We would like an AI agent to improve it, but we want to stay in control. |
-| **2** Start the agent | The command is typed; Porelo reports the task | One command starts the agent | One command is enough. The agent works in its own container and gets a copy of our code. |
-| **3** The agent works | The prepared change is committed and pushed | The agent delivers its change | The agent changes a class and its test, and then hands in its work. |
+| **2** Start the agent | The command with the request is typed; Porelo reports the task | One command starts the agent | One command is enough. The agent works in its own container and gets a copy of our code. |
+| **3** The agent works | The agent reads the code, changes it, commits, and pushes | The agent delivers its change | The agent changes a class and its test, and then hands in its work. |
 | **4** Nothing has changed yet | `porelo gate pending`, then `git status` | The change waits at the gate | The new code is waiting at the gate. Our own project is still untouched. |
 | **5** Open the review | IntelliJ, list of waiting pushes | Open the waiting change | We switch to IntelliJ. The Porelo plugin shows what is waiting for us. |
 | **6** Read the code | Java diff, enlarged | Read exactly what was written | Here we see every line the agent changed, just like in a normal code review. |
@@ -152,7 +142,8 @@ steps of P1.
 
 - The terminal and IntelliJ are shown on the same virtual display, so the video has no break between them.
 - The commands in scenes 4 and 8 are for the viewer. The outcomes are still verified by the readers.
-- Scene 2 shows the actual command, including the test agent. A visible note says: *Scripted agent for demonstration*.
+- Scene 2 shows the actual command. In scene 3, the terminal shows what the real agent does, so the exact text and the
+  length of this scene differ from run to run.
 - Building the environment and starting the IDE are hidden or shortened.
 - The first version is in English. A German version needs only a second explanation file and a second presentation run.
 
@@ -176,8 +167,8 @@ pending` has no JSON output today. A `--json` option would be a better long-term
 | Needed | Purpose |
 |---|---|
 | Porelo and its daemon | Product under test |
-| Package `porelo-agent-stub` from the same Porelo build | Test agent; not intended for regular use |
-| The stub's test provider and a fake credential in a vault | The task needs a credential to start |
+| Package `porelo-agent-claude` from the same Porelo build | The real agent |
+| An API key for Anthropic in the vault, with a spending limit | The agent calls its model |
 | Porelo plugin as a ZIP file | Installed in the test IDE by P2 |
 | IntelliJ IDEA 2026.1 or newer, a JDK, and Xvfb | IDE surface for P2 |
 | Terminal emulator, `ffmpeg`, and a fixed font | Recording and rendering (stages 3 to 5) |
@@ -186,14 +177,14 @@ pending` has no JSON output today. A `--json` option would be a better long-term
 
 **Rules:**
 
-- The account is used only for tests and holds no real credentials. The IDE's remote connection has no authentication,
-  so no other people use the machine.
+- The account is used only for tests. Its only real credential is the API key of the agent, which stays in the vault. The
+  IDE's remote connection has no authentication, so no other people use the machine.
 - The vault is unlocked without a time limit. A time limit can expire when a snapshot is restored.
 - The task image is built while the environment is prepared, so its build time is not part of the journey.
 - Porelo and plugin come from builds that work together. Their commits appear in the report.
 - Each IDE run starts with fresh configuration, system, and plugin directories.
 
-**Preflight check:** the daemon responds, the vault is unlocked, the stub agent is installed, and nothing is left over
+**Preflight check:** the daemon responds, the vault is unlocked, the agent is installed and signed in, and nothing is left over
 from earlier runs. For P2, also: the plugin ZIP exists, Xvfb is installed, and the IDE's remote port is free.
 
 **Cleanup:** the task, the entry in `default`, the gate mirror, the checkout, and `origin`; for P2, also the IDE process
@@ -257,4 +248,4 @@ Once P1 and P2 are stable, these steps add the most with the least effort:
 2. **Approve on `cli`** with `porelo approve`, which brings the change into the checkout.
 3. **Reject in IntelliJ**, with the reason reaching the agent.
 4. **A push that moves during the review**, which must not be approved unseen.
-5. **A real AI agent** in a weekly run, with checks on the workflow rather than on the exact code.
+5. **Work with the agent in its own session** instead of giving it one request.

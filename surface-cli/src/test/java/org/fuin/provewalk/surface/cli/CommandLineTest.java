@@ -70,6 +70,13 @@ class CommandLineTest {
     }
 
     @Test
+    void commandReadsAsAPersonWouldTypeIt() {
+        assertThat(Command.of("git", "commit", "-m", "Say hello")).hasToString("git commit -m 'Say hello'");
+        assertThat(Command.of("echo", "it's", "")).hasToString("echo \"it's\" ''");
+        assertThat(Command.of("echo", "it's $5")).hasToString("echo 'it'\\''s $5'");
+    }
+
+    @Test
     void missingProgramIsNotAnExitCode() {
         assertThatThrownBy(() -> commandLine.run(Command.of("no-such-program-provewalk")))
                 .isInstanceOf(IOException.class);

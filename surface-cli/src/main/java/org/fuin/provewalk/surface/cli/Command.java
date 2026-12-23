@@ -4,6 +4,8 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * A command to run. The words are passed on as they are, without a shell.
@@ -19,6 +21,10 @@ public record Command(List<String> words, Optional<Path> directory, Optional<Str
 
     /** Enough for commands that only read or make small changes. */
     private static final Duration DEFAULT_LIMIT = Duration.ofSeconds(30);
+
+    private static final Pattern PLAIN = Pattern.compile("[A-Za-z0-9_@%+=:,./-]+");
+
+    private static final Pattern SPECIAL_IN_DOUBLE_QUOTES = Pattern.compile("[\"$`\\\\!]");
 
     /** Copies the words. */
     public Command {
@@ -48,9 +54,19 @@ public record Command(List<String> words, Optional<Path> directory, Optional<Str
         return new Command(words, directory, input, newLimit);
     }
 
-    /** The words separated by spaces, for people to read. */
+    /** The words as a person would type them, with quotes where a shell needs them. */
     @Override
     public String toString() {
-        return String.join(" ", words);
+        return words.stream().map(Command::quoted).collect(Collectors.joining(" "));
+    }
+
+    private static String quoted(String word) {
+        if (PLAIN.matcher(word).matches()) {
+            return word;
+        }
+        // Single quotes keep everything as it is; only they themselves need care.
+        return word.contains("'") && !SPECIAL_IN_DOUBLE_QUOTES.matcher(word).find()
+                ? "\"" + word + "\""
+                : "'" + word.replace("'", "'\\''") + "'";
     }
 }

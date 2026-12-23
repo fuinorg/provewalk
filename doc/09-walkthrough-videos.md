@@ -42,7 +42,7 @@ steps:
     speech: >
       The agent's change is waiting for us. We click it, and IntelliJ shows
       exactly what the agent wrote. Nothing has reached our repository yet.
-    zoom: porelo.review.diff
+    zoom: review.diff
   - step: the person approves "work" on ide
     bubble: Approve what you have read
     speech: >

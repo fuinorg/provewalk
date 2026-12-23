@@ -57,10 +57,12 @@ class ModuleCatalogTest {
     void takesTheSentenceLiterallyAndNamesTheModule() {
         final ModuleCatalog catalog = ModuleCatalog.of(new HTTPServerCheck2Run());
 
-        assertThat(catalog.find("costs about 5?")).isEmpty();
-        assertThat(catalog.find("costs (about) \"5 francs\"?")).singleElement().satisfies(match -> {
-            assertThat(match.definition().id()).isEqualTo("http-server-check2-run");
-            assertThat(match.values()).containsEntry("amount", "5 francs");
+        assertThat(catalog.find("costs about 5?")).as("without the quotes it is another sentence").isEmpty();
+        assertThat(catalog.find("costs (about) \"5 francs\"?")).as("special characters mean themselves")
+                .singleElement().satisfies(match -> {
+            assertThat(match.definition().id()).as("the name of the class in words")
+                    .isEqualTo("http-server-check2-run");
+            assertThat(match.values()).as("the value without its quotes").containsEntry("amount", "5 francs");
         });
     }
 

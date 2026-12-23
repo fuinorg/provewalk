@@ -40,7 +40,6 @@ the target. [Chapter 07](doc/07-architecture.md) states which building blocks ha
 | [07-architecture.md](doc/07-architecture.md) | Core, plugins, technology, feasibility |
 | [08-roadmap.md](doc/08-roadmap.md) | Build order, success metrics, open questions |
 | [09-walkthrough-videos.md](doc/09-walkthrough-videos.md) | Narrated videos generated from journeys: recording, pointer, bubbles, AI voice |
-| [10-pilot-porelo.md](doc/10-pilot-porelo.md) | The first project, in five stages: from a command line test to a narrated video |
 
 ## Glossary
 

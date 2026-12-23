@@ -20,14 +20,14 @@ class JourneyReaderTest {
     void bindsEverySentenceOfEveryVariant() throws Exception {
         final Journey journey = sample.read(directory, Sample.JOURNEY);
 
-        assertThat(journey.id()).isEqualTo("approve-document");
-        assertThat(journey.name()).isEqualTo("Approve a document");
-        assertThat(journey.variants()).extracting(Variant::values)
+        assertThat(journey.id()).as("the name of the file").isEqualTo("approve-document");
+        assertThat(journey.name()).as("the title in the file").isEqualTo("Approve a document");
+        assertThat(journey.variants()).as("one variant per row of examples").extracting(Variant::values)
                 .containsExactly(Map.of("surface", "web"), Map.of("surface", "desktop"));
         final List<Call> calls = journey.variants().get(1).calls();
-        assertThat(calls).extracting(Call::moduleId)
+        assertThat(calls).as("modules in the order of the sentences").extracting(Call::moduleId)
                 .containsExactly("create-document", "approve-document", "archive-job-finishes");
-        assertThat(calls.get(1).values())
+        assertThat(calls.get(1).values()).as("values from the row and from the sentence")
                 .isEqualTo(Map.of("identity", "approver", "document", "report", "surface", "desktop"));
     }
 
@@ -41,9 +41,10 @@ class JourneyReaderTest {
                     When approver approves "a <b> c" on web
                 """);
 
-        assertThat(journey.variants()).hasSize(1);
-        assertThat(journey.variants().get(0).values()).isEmpty();
-        assertThat(journey.variants().get(0).calls()).extracting(c -> c.values().get("document"))
+        assertThat(journey.variants()).as("a plain scenario is one variant").hasSize(1);
+        assertThat(journey.variants().get(0).values()).as("it has no example values").isEmpty();
+        assertThat(journey.variants().get(0).calls()).as("the background comes first")
+                .extracting(c -> c.values().get("document"))
                 .containsExactly("a <b> c", "a <b> c");
     }
 
@@ -59,7 +60,7 @@ class JourneyReaderTest {
                       | surface |
                       | web     |
                       | phone   |
-                """)).containsExactly(
+                """)).as("every problem with its line").containsExactly(
                 "line 3: No module for \"author creates documnt \"report\"\"",
                 "line 5: The examples table has no column for a placeholder in \"approver approves \"<document>\" on web\"",
                 "line 4: Surface \"phone\" is not supported by \"approver approves \"report\" on phone\"; "
@@ -68,37 +69,41 @@ class JourneyReaderTest {
 
     @Test
     void refusesWhatItWouldOtherwiseIgnore() {
-        assertThat(problems("")).singleElement().asString().contains("no feature");
-        assertThat(problems("Feature: F\n")).singleElement().asString().contains("no scenario");
-        assertThat(problems("Feature: F\n  Scenario: S\n")).singleElement().asString().contains("no steps");
+        assertThat(problems("")).as("an empty file").singleElement().asString().contains("no feature");
+        assertThat(problems("Feature: F\n")).as("a feature that does nothing")
+                .singleElement().asString().contains("no scenario");
+        assertThat(problems("Feature: F\n  Scenario: S\n")).as("a scenario that does nothing")
+                .singleElement().asString().contains("no steps");
         assertThat(problems("""
                 Feature: F
                   Scenario Outline: S
                     Given author creates document "<d>"
                     Examples:
                       | d |
-                """)).singleElement().asString().contains("no rows");
+                """)).as("an outline without values").singleElement().asString().contains("no rows");
         assertThat(problems("""
                 Feature: F
                   Scenario: S
                     Given author creates document "a"
                   Scenario: T
                     Given author creates document "b"
-                """)).singleElement().asString().startsWith("line 4: A journey has only one scenario");
+                """)).as("a second scenario")
+                .singleElement().asString().startsWith("line 4: A journey has only one scenario");
         assertThat(problems("""
                 Feature: F
                   Scenario: S
                     Given author creates document "a"
                       | x |
-                """)).singleElement().asString().startsWith("line 3: Tables and texts");
-        assertThat(problems("Feature: F\n  Scenario: S\n    Given x\n    nonsense\n"))
+                """)).as("a table that no module reads")
+                .singleElement().asString().startsWith("line 3: Tables and texts");
+        assertThat(problems("Feature: F\n  Scenario: S\n    Given x\n    nonsense\n")).as("an unknown sentence")
                 .singleElement().asString().startsWith("line 4: ");
     }
 
     private List<String> problems(String text) {
         final InvalidJourneyException ex =
                 catchThrowableOfType(InvalidJourneyException.class, () -> sample.read(directory, text));
-        assertThat(ex).isNotNull();
+        assertThat(ex).as("the journey is refused").isNotNull();
         return ex.problems().stream().map(Problem::toString).toList();
     }
 }

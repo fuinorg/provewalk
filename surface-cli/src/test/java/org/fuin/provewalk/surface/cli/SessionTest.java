@@ -31,14 +31,15 @@ class SessionTest {
             session.await("said: 97 98;");
             session.type("c");
             session.await("said: 99;");
-            assertThat(session.isOpen()).isTrue();
+            assertThat(session.isOpen()).as("the program waits for more").isTrue();
             session.press(Session.CTRL_C);
             final CommandResult result = session.end();
 
-            assertThat(result.exitCode()).isEqualTo(7);
-            assertThat(result.out()).contains("left");
+            assertThat(result.exitCode()).as("the exit code of the program").isEqualTo(7);
+            assertThat(result.out()).as("what it wrote last").contains("left");
         }
-        assertThat(events).containsExactly("command", "process", "typed", "typed", "command-ended");
+        assertThat(events).as("what the person did, in order")
+                .containsExactly("command", "process", "typed", "typed", "command-ended");
     }
 
     @Test
@@ -47,7 +48,8 @@ class SessionTest {
                 .open(Command.of("sh", "-c", "echo once; sleep 30").within(Duration.ofMillis(700)))) {
             session.await("once");
 
-            assertThatThrownBy(() -> session.await("once")).isInstanceOf(CommandFailedException.class)
+            assertThatThrownBy(() -> session.await("once")).as("a text counts only once")
+                    .isInstanceOf(CommandFailedException.class)
                     .hasMessageContaining("is still running");
         }
     }
@@ -64,7 +66,7 @@ class SessionTest {
         for (int i = 0; i < 50 && ProcessHandle.of(program).isPresent(); i++) {
             Thread.sleep(100);
         }
-        assertThat(ProcessHandle.of(program)).isEmpty();
-        assertThat(session.isOpen()).isFalse();
+        assertThat(ProcessHandle.of(program)).as("the program must not outlive the session").isEmpty();
+        assertThat(session.isOpen()).as("the session knows it").isFalse();
     }
 }

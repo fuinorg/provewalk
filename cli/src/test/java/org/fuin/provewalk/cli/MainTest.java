@@ -60,16 +60,17 @@ class MainTest {
 
     @Test
     void checkDoesNotRun() throws Exception {
-        assertThat(execute("check", journey("the answer is 42"))).isEqualTo(Main.OK);
-        assertThat(output.toString(StandardCharsets.UTF_8)).contains("journey is valid: 1 variant");
-        assertThat(directory.resolve("runs")).doesNotExist();
+        assertThat(execute("check", journey("the answer is 42"))).as("a valid journey").isEqualTo(Main.OK);
+        assertThat(output.toString(StandardCharsets.UTF_8)).as("the answer to a person")
+                .contains("journey is valid: 1 variant");
+        assertThat(directory.resolve("runs")).as("checking runs nothing").doesNotExist();
     }
 
     @Test
     void runReportsPassAndStop() throws Exception {
-        assertThat(execute("run", journey("the answer is 42"))).isEqualTo(Main.OK);
-        assertThat(execute("run", journey("the answer is 7"))).isEqualTo(Main.STOPPED);
-        assertThat(output.toString(StandardCharsets.UTF_8)).contains(
+        assertThat(execute("run", journey("the answer is 42"))).as("a journey that passes").isEqualTo(Main.OK);
+        assertThat(execute("run", journey("the answer is 7"))).as("a journey that stops").isEqualTo(Main.STOPPED);
+        assertThat(output.toString(StandardCharsets.UTF_8)).as("what a person reads about both runs").contains(
                 "passed  the answer is 42", "PASSED, saved in",
                 "STOPPED the answer is 7", "during outcome: the number is 42: does not hold");
     }
@@ -77,36 +78,40 @@ class MainTest {
     @Test
     void resumesAndCleansUpByTheNameOfTheRun() throws Exception {
         final String journey = journey("the answer is 7");
-        assertThat(execute("run", journey)).isEqualTo(Main.STOPPED);
+        assertThat(execute("run", journey)).as("the run that will be resumed").isEqualTo(Main.STOPPED);
         final String run;
         try (var runs = Files.list(directory.resolve("runs"))) {
             run = runs.findFirst().orElseThrow().getFileName().toString();
         }
 
-        assertThat(execute("resume", run)).isEqualTo(Main.STOPPED);
-        assertThat(output.toString(StandardCharsets.UTF_8)).contains("STOPPED after a resume, which is not a clean run");
-        assertThat(execute("clean", run)).isEqualTo(Main.OK);
-        assertThat(execute("resume", run)).isEqualTo(Main.REFUSED);
-        assertThat(output.toString(StandardCharsets.UTF_8)).contains("CLEANED and cannot be resumed");
+        assertThat(execute("resume", run)).as("the cause was not fixed").isEqualTo(Main.STOPPED);
+        assertThat(output.toString(StandardCharsets.UTF_8)).as("a resumed run is never called clean")
+                .contains("STOPPED after a resume, which is not a clean run");
+        assertThat(execute("clean", run)).as("cleaning up a stopped run").isEqualTo(Main.OK);
+        assertThat(execute("resume", run)).as("nothing is left to resume").isEqualTo(Main.REFUSED);
+        assertThat(output.toString(StandardCharsets.UTF_8)).as("why it is refused")
+                .contains("CLEANED and cannot be resumed");
     }
 
     @Test
     void refusesARunThatDoesNotExist() throws Exception {
-        assertThat(execute("resume", "missing")).isEqualTo(Main.REFUSED);
-        assertThat(execute("clean", "../runs")).isEqualTo(Main.REFUSED);
-        assertThat(output.toString(StandardCharsets.UTF_8)).contains("No such run: missing", "No such run: ../runs");
+        assertThat(execute("resume", "missing")).as("a name without a run").isEqualTo(Main.REFUSED);
+        assertThat(execute("clean", "../runs")).as("a path to somewhere else").isEqualTo(Main.REFUSED);
+        assertThat(output.toString(StandardCharsets.UTF_8)).as("both names are repeated")
+                .contains("No such run: missing", "No such run: ../runs");
     }
 
     @Test
     void refusesWithoutActing() throws Exception {
-        assertThat(execute("run", journey("nonsense"))).isEqualTo(Main.REFUSED);
-        assertThat(execute("run", "missing.feature")).isEqualTo(Main.REFUSED);
-        assertThat(execute("present", journey("the answer is 42"))).isEqualTo(Main.REFUSED);
-        assertThat(execute("jump", "x")).isEqualTo(Main.REFUSED);
-        assertThat(execute()).isEqualTo(Main.REFUSED);
-        assertThat(new Main(new PrintStream(output), directory, List.of()).execute("run", "x"))
+        assertThat(execute("run", journey("nonsense"))).as("a sentence without a module").isEqualTo(Main.REFUSED);
+        assertThat(execute("run", "missing.feature")).as("a file that does not exist").isEqualTo(Main.REFUSED);
+        assertThat(execute("present", journey("the answer is 42"))).as("a project without a presentation")
                 .isEqualTo(Main.REFUSED);
-        assertThat(directory.resolve("runs")).doesNotExist();
+        assertThat(execute("jump", "x")).as("an unknown subcommand").isEqualTo(Main.REFUSED);
+        assertThat(execute()).as("no subcommand").isEqualTo(Main.REFUSED);
+        assertThat(new Main(new PrintStream(output), directory, List.of()).execute("run", "x")).as("a class path without a project")
+                .isEqualTo(Main.REFUSED);
+        assertThat(directory.resolve("runs")).as("none of these acted").doesNotExist();
     }
 
     private String journey(String step) throws IOException {

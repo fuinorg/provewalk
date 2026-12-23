@@ -2,14 +2,14 @@
 
 ## 1. Build order
 
-The first milestone is a thin, complete slice with Porelo as the pilot: one journey on the command line, a
-review in IntelliJ, and a narrated video of both (10). More surfaces follow once the foundation has proved itself.
+The first milestone is a thin, complete slice with a pilot project: one journey on the command line, one in an
+IDE, and a narrated video of both. More surfaces follow once the foundation has proved itself.
 
 | # | Step | Result |
 |---|---|---|
 | 1 | Module contract, checkpoint format, runner, and `provewalk check`, `run`, and `resume` | A journey with sample modules stops and resumes |
-| 2 | CLI surface, environment description, preflight check, and cleanup | Pilot journey P1 runs on one real machine |
-| 3 | IntelliJ surface | Pilot journey P2 runs; IDE plugins can be tested |
+| 2 | CLI surface, environment description, preflight check, and cleanup | The first pilot journey runs on one real machine |
+| 3 | IntelliJ surface | The second pilot journey runs; IDE plugins can be tested |
 | 4 | Recording, pointer, bubbles, and AI narration | A narrated video of both pilot journeys |
 | 5 | Reports, failure classes, notifications, and scheduled runs | Both pilot journeys run every night |
 | 6 | SSH and web surface | Journeys can use several machines and a browser |

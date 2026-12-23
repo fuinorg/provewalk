@@ -1,0 +1,70 @@
+package org.fuin.provewalk.surface.cli;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class SessionTest {
+
+    /** Reads single keys like a full-screen program and moves the cursor instead of writing spaces. */
+    private static final String PROGRAM = "stty raw -echo; printf 'Ready\\033[1Cnow'; text=; while :; do "
+            + "key=$(dd bs=1 count=1 2>/dev/null | od -An -tu1 | tr -d ' '); case $key in "
+            + "13) printf 'said:%s;' \"$text\"; text= ;; 10) text=\"$text<newline>\" ;; 3) printf 'left'; exit 7 ;; "
+            + "*) text=\"$text $key\" ;; esac; done";
+
+    @Test
+    void personWorksWithAProgramOverSeveralSteps() throws Exception {
+        final List<String> events = new ArrayList<>();
+        final CommandLine commandLine = CommandLine.recordedIn((event, details) -> events.add(event));
+
+        try (Session session = commandLine.open(Command.of("sh", "-c", PROGRAM).within(Duration.ofSeconds(20)))) {
+            session.await("Ready now");
+            session.awaitQuiet(Duration.ofMillis(300));
+            session.type("ab");
+            session.await("said: 97 98;");
+            session.type("c");
+            session.await("said: 99;");
+            assertThat(session.isOpen()).isTrue();
+            session.press(Session.CTRL_C);
+            final CommandResult result = session.end();
+
+            assertThat(result.exitCode()).isEqualTo(7);
+            assertThat(result.out()).contains("left");
+        }
+        assertThat(events).containsExactly("command", "process", "typed", "typed", "command-ended");
+    }
+
+    @Test
+    void doesNotFindATextASecondTime() throws Exception {
+        try (Session session = CommandLine.unrecorded()
+                .open(Command.of("sh", "-c", "echo once; sleep 30").within(Duration.ofMillis(700)))) {
+            session.await("once");
+
+            assertThatThrownBy(() -> session.await("once")).isInstanceOf(CommandFailedException.class)
+                    .hasMessageContaining("is still running");
+        }
+    }
+
+    @Test
+    void closingEndsTheProgram(@TempDir Path directory) throws Exception {
+        final Path pid = directory.resolve("pid");
+        final Session session = CommandLine.unrecorded()
+                .open(Command.of("sh", "-c", "echo $$ > " + pid + "; echo up; sleep 60"));
+        session.await("up");
+        session.close();
+
+        final long program = Long.parseLong(Files.readString(pid).strip());
+        for (int i = 0; i < 50 && ProcessHandle.of(program).isPresent(); i++) {
+            Thread.sleep(100);
+        }
+        assertThat(ProcessHandle.of(program)).isEmpty();
+        assertThat(session.isOpen()).isFalse();
+    }
+}

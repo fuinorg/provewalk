@@ -2,7 +2,6 @@ package org.fuin.provewalk.surface.cli;
 
 import java.io.IOException;
 import java.io.PrintStream;
-import java.io.Writer;
 import java.lang.ProcessBuilder.Redirect;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -109,17 +108,28 @@ public final class VisibleTerminal {
         return directory;
     }
 
-    /** Types an answer after leaving time to read the question. The command's own terminal shows what is typed. */
-    void answer(String text, Writer keyboard) throws IOException, InterruptedException {
+    /** Takes what is typed. */
+    @FunctionalInterface
+    interface Keyboard {
+        void type(String text) throws IOException;
+    }
+
+    /**
+     * Types an answer after leaving time to read the question. The command's own terminal shows what is typed. Enter is
+     * not pressed.
+     */
+    void answer(String text, Keyboard keyboard) throws IOException, InterruptedException {
         pause(pace.reading());
         for (final int character : text.codePoints().toArray()) {
-            keyboard.write(Character.toString(character));
-            keyboard.flush();
+            keyboard.type(Character.toString(character));
             pause(pace.key());
         }
         pause(pace.enter());
-        keyboard.write('\n');
-        keyboard.flush();
+    }
+
+    /** Leaves the viewer time to read what is on the screen. */
+    public void read() throws InterruptedException {
+        pause(pace.reading());
     }
 
     /** Shows the next prompt and leaves time for reading the answer. */

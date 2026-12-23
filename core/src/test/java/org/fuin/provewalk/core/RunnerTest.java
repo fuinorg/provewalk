@@ -209,7 +209,7 @@ class RunnerTest {
         final Variant variant = new Variant(Map.of(), List.of(call, call));
 
         final RunResult result = sample.runner(directory, RunListener.NONE)
-                .run(new Journey("j", Path.of("j.feature"), "J", List.of(variant)), variant);
+                .run(new Journey("j", Path.of("j.feature"), "J", List.of(), List.of(variant)), variant);
 
         assertThat(result.passed()).as("only the first module passed").hasSize(1);
         assertThat(result.stop().orElseThrow().reason()).as("why the second one stopped")
@@ -232,7 +232,7 @@ class RunnerTest {
     private RunResult play(Call call) throws Exception {
         final Variant variant = new Variant(Map.of(), List.of(call));
         return sample.runner(directory, RunListener.NONE)
-                .run(new Journey("j", Path.of("j.feature"), "J", List.of(variant)), variant);
+                .run(new Journey("j", Path.of("j.feature"), "J", List.of(), List.of(variant)), variant);
     }
 
     private static Call call(Action action) {

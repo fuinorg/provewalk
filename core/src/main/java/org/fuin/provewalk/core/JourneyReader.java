@@ -73,7 +73,7 @@ public final class JourneyReader {
         final String id = fileName.endsWith(EXTENSION)
                 ? fileName.substring(0, fileName.length() - EXTENSION.length())
                 : fileName;
-        return new Journey(id, file, content.getName(), variants);
+        return new Journey(id, file, content.getName(), sentences(content), variants);
     }
 
     private static void refuse(Path file, Set<Problem> problems) throws InvalidJourneyException {
@@ -153,6 +153,15 @@ public final class JourneyReader {
             }
         }
         return new Call(definition.id(), definition.module(), definition.surface(), text, values);
+    }
+
+    private static List<String> sentences(Feature feature) {
+        final List<String> sentences = new ArrayList<>();
+        for (final FeatureChild child : feature.getChildren()) {
+            child.getBackground().ifPresent(b -> b.getSteps().forEach(step -> sentences.add(step.getText())));
+            child.getScenario().ifPresent(s -> s.getSteps().forEach(step -> sentences.add(step.getText())));
+        }
+        return sentences;
     }
 
     private static Map<String, Integer> stepLines(Feature feature) {

@@ -154,7 +154,7 @@ class ResumeAndCleanTest {
         c.lost = true;
         final RunResult stopped = run();
         final Journey changed = new Journey("j", Path.of("j.feature"), "J",
-                List.of(new Variant(Map.of(), List.of(b.call(), a.call(), c.call()))));
+                List.of(), List.of(new Variant(Map.of(), List.of(b.call(), a.call(), c.call()))));
         assertThatThrownBy(() -> runner().resume(changed, stopped.files())).as("a journey with another beginning")
                 .isInstanceOf(RunRefusedException.class)
                 .hasMessageContaining("journey has changed");
@@ -256,7 +256,7 @@ class ResumeAndCleanTest {
 
     private Journey journey() {
         return new Journey("j", Path.of("j.feature"), "J",
-                List.of(new Variant(Map.of(), List.of(a.call(), b.call(), c.call()))));
+                List.of(), List.of(new Variant(Map.of(), List.of(a.call(), b.call(), c.call()))));
     }
 
     private RunFiles onlyRun() throws Exception {

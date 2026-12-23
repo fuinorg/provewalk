@@ -21,6 +21,8 @@ class JourneyReaderTest {
         final Journey journey = sample.read(directory, Sample.JOURNEY);
 
         assertThat(journey.id()).as("the name of the file").isEqualTo("approve-document");
+        assertThat(journey.sentences()).as("the sentences as written").hasSize(journey.variants().get(0).calls().size())
+                .anyMatch(sentence -> sentence.contains("<surface>"));
         assertThat(journey.name()).as("the title in the file").isEqualTo("Approve a document");
         assertThat(journey.variants()).as("one variant per row of examples").extracting(Variant::values)
                 .containsExactly(Map.of("surface", "web"), Map.of("surface", "desktop"));

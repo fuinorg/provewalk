@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.ServiceLoader;
 import org.fuin.provewalk.core.Bindings;
+import org.fuin.provewalk.core.Explanations;
+import org.fuin.provewalk.core.InvalidExplanationException;
 import org.fuin.provewalk.core.InvalidJourneyException;
 import org.fuin.provewalk.core.Journey;
 import org.fuin.provewalk.core.JourneyReader;
@@ -33,7 +35,7 @@ public final class Main {
     static final int REFUSED = 2;
 
     private static final String USAGE = """
-            Usage: provewalk check <journey>   Validate without acting
+            Usage: provewalk check <journey>   Validate it and its explanations without acting
                    provewalk run <journey>     Run all variants from the beginning
                    provewalk present <journey> Run it for a viewer, visibly in this terminal
                    provewalk resume <run>      Continue a stopped run where it ended
@@ -77,7 +79,7 @@ public final class Main {
             case "clean" -> clean(project, args[1]);
             case "present" -> present(project, Path.of(args[1]));
             case "check" -> check(project, Path.of(args[1]));
-            default -> play(project, project.bindings(), new Printer(out), Path.of(args[1]));
+            default -> run(project, Path.of(args[1]));
         };
     }
 
@@ -87,22 +89,45 @@ public final class Main {
             out.println("This project has no presentation");
             return REFUSED;
         }
-        return play(project, presentation.get().bindings(), new Presenter(presentation.get().scenes(), new Printer(out)), file);
+        final Optional<Journey> journey = read(project, presentation.get().bindings(), file);
+        if (journey.isEmpty() || explained(journey.get()).isEmpty()) {
+            return REFUSED;
+        }
+        return play(presentation.get().bindings(), new Presenter(presentation.get().scenes(), new Printer(out)),
+                journey.get());
+    }
+
+    private int run(Project project, Path file) throws IOException {
+        final Bindings bindings = project.bindings();
+        final Optional<Journey> journey = read(project, bindings, file);
+        return journey.isPresent() ? play(bindings, new Printer(out), journey.get()) : REFUSED;
+    }
+
+    /** The languages in which a journey is explained, or empty after saying what does not fit. */
+    private Optional<List<String>> explained(Journey journey) throws IOException {
+        try {
+            return Optional.of(Explanations.check(journey));
+        } catch (InvalidExplanationException ex) {
+            out.println(ex.getMessage());
+            return Optional.empty();
+        }
     }
 
     private int check(Project project, Path file) throws IOException {
         final Optional<Journey> journey = read(project, project.bindings(), file);
-        journey.ifPresent(valid ->
-                out.println(valid.id() + " is valid: " + count(valid.variants().size(), "variant")));
-        return journey.isPresent() ? OK : REFUSED;
-    }
-
-    private int play(Project project, Bindings bindings, RunListener listener, Path file) throws IOException {
-        final Optional<Journey> read = read(project, bindings, file);
-        if (read.isEmpty()) {
+        if (journey.isEmpty()) {
             return REFUSED;
         }
-        final Journey journey = read.get();
+        final Optional<List<String>> languages = explained(journey.get());
+        if (languages.isEmpty()) {
+            return REFUSED;
+        }
+        out.println(journey.get().id() + " is valid: " + count(journey.get().variants().size(), "variant")
+                + (languages.get().isEmpty() ? "" : ", explained in " + String.join(", ", languages.get())));
+        return OK;
+    }
+
+    private int play(Bindings bindings, RunListener listener, Journey journey) throws IOException {
         final List<RunResult> results = new Runner(bindings, runs, listener).run(journey);
         final int left = journey.variants().size() - results.size();
         if (left > 0) {

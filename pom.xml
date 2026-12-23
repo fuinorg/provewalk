@@ -48,6 +48,9 @@
 
         <gherkin.version>43.1.2</gherkin.version>
 
+        <!-- The same version as jackson-databind in the fuin.org BOM -->
+        <jackson-yaml.version>2.21.2</jackson-yaml.version>
+
         <!-- Compile-time null safety (JSpecify + NullAway via Error Prone) -->
         <error-prone.version>2.50.0</error-prone.version>
         <nullaway.version>0.13.6</nullaway.version>
@@ -70,6 +73,13 @@
                 <groupId>io.cucumber</groupId>
                 <artifactId>gherkin</artifactId>
                 <version>${gherkin.version}</version>
+            </dependency>
+
+            <!-- Not in the fuin.org BOM. -->
+            <dependency>
+                <groupId>com.fasterxml.jackson.dataformat</groupId>
+                <artifactId>jackson-dataformat-yaml</artifactId>
+                <version>${jackson-yaml.version}</version>
             </dependency>
 
             <!-- Reactor modules -->

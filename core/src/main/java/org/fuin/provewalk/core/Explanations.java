@@ -1,0 +1,114 @@
+package org.fuin.provewalk.core;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.StreamReadFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Checks the files that explain a journey to a viewer, one per language, such as {@code install.explain.en.yaml} beside
+ * {@code install.feature}. They repeat the sentences of the journey in the same order, so that a changed sentence makes
+ * somebody look at its explanation.
+ */
+public final class Explanations {
+
+    /** Content of a file. */
+    private record Content(@Nullable String journey, @Nullable String title, @Nullable List<Explained> steps) {
+    }
+
+    /** What the viewer is told about a sentence, or that the sentence is hidden. */
+    private record Explained(@Nullable String step, @Nullable String bubble, @Nullable String speech,
+            @Nullable String zoom, boolean hidden) {
+
+        private boolean complete() {
+            return hidden ? bubble == null && speech == null && zoom == null : hasText(bubble) && hasText(speech);
+        }
+    }
+
+    private static final Pattern FILE = Pattern.compile("(.+)\\.explain\\.([a-z]{2})\\.yaml");
+
+    private static final Pattern MEANT_AS_FILE = Pattern.compile("(.+?)\\.explain\\b.*");
+
+    private static final ObjectMapper YAML = new ObjectMapper(
+            YAMLFactory.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build());
+
+    private Explanations() {
+    }
+
+    /**
+     * Checks all explanations of a journey. A journey may have none.
+     *
+     * @return The languages in which it is explained, in alphabetical order.
+     * @throws InvalidExplanationException A file does not fit the journey. The exception lists all problems.
+     */
+    public static List<String> check(Journey journey) throws IOException, InvalidExplanationException {
+        final List<String> languages = new ArrayList<>();
+        final List<String> problems = new ArrayList<>();
+        for (final Path file : files(journey.file().toAbsolutePath())) {
+            final String name = String.valueOf(file.getFileName());
+            final Matcher meant = MEANT_AS_FILE.matcher(name);
+            if (!meant.matches()) {
+                continue;
+            }
+            final Matcher valid = FILE.matcher(name);
+            if (!valid.matches()) {
+                problems.add(name + ": the name must be <journey>.explain.<language>.yaml"
+                        + " with two letters for the language");
+            } else if (valid.group(1).equals(journey.id())) {
+                languages.add(valid.group(2));
+                problems.addAll(problems(name, file, journey));
+            } else if (Files.notExists(file.resolveSibling(valid.group(1) + ".feature"))) {
+                problems.add(name + ": there is no journey " + valid.group(1) + ".feature");
+            }
+        }
+        if (!problems.isEmpty()) {
+            throw new InvalidExplanationException(problems);
+        }
+        return List.copyOf(languages);
+    }
+
+    private static List<Path> files(Path journey) throws IOException {
+        try (Stream<Path> files = Files.list(journey.resolveSibling("."))) {
+            return files.map(Path::normalize).sorted().toList();
+        }
+    }
+
+    private static List<String> problems(String name, Path file, Journey journey) throws IOException {
+        final Content content;
+        try {
+            content = YAML.readValue(Files.readString(file), Content.class);
+        } catch (JsonProcessingException ex) {
+            return List.of(name + ": " + ex.getMessage());
+        }
+        final List<String> problems = new ArrayList<>();
+        if (!journey.id().equals(content.journey())) {
+            problems.add(name + ": it names the journey " + content.journey() + " instead of " + journey.id());
+        }
+        if (!hasText(content.title())) {
+            problems.add(name + ": it has no title");
+        }
+        final List<Explained> steps = content.steps() == null ? List.of() : content.steps();
+        for (int i = 0; i < steps.size(); i++) {
+            if (!steps.get(i).complete()) {
+                problems.add(name + ", step " + (i + 1) + ": it needs a bubble and speech, or only \"hidden: true\"");
+            }
+        }
+        final List<String> explained = steps.stream().map(step -> String.valueOf(step.step())).toList();
+        SentenceComparison.differences(journey.sentences(), explained)
+                .forEach(difference -> problems.add(name + ", " + difference));
+        return problems;
+    }
+
+    private static boolean hasText(@Nullable String text) {
+        return text != null && !text.isBlank();
+    }
+}

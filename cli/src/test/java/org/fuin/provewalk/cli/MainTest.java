@@ -9,13 +9,16 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import org.fuin.provewalk.core.Bindings;
 import org.fuin.provewalk.core.Context;
 import org.fuin.provewalk.core.Entry;
 import org.fuin.provewalk.core.Module;
 import org.fuin.provewalk.core.ModuleCatalog;
 import org.fuin.provewalk.core.Outcome;
+import org.fuin.provewalk.core.Presentation;
 import org.fuin.provewalk.core.Project;
+import org.fuin.provewalk.core.RunListener;
 import org.fuin.provewalk.core.Step;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -53,6 +56,23 @@ class MainTest {
         }
     };
 
+    private static final Project WITH_PRESENTATION = new Project() {
+        @Override
+        public ModuleCatalog modules() {
+            return PROJECT.modules();
+        }
+
+        @Override
+        public Bindings bindings() {
+            return PROJECT.bindings();
+        }
+
+        @Override
+        public Optional<Presentation> presentation() {
+            return Optional.of(new Presentation(bindings(), new RunListener() { }));
+        }
+    };
+
     @TempDir
     private Path directory;
 
@@ -64,6 +84,26 @@ class MainTest {
         assertThat(output.toString(StandardCharsets.UTF_8)).as("the answer to a person")
                 .contains("journey is valid: 1 variant");
         assertThat(directory.resolve("runs")).as("checking runs nothing").doesNotExist();
+    }
+
+    @Test
+    void explanationThatDoesNotFitStopsCheckingAndPresentingButNotRunning() throws Exception {
+        final String journey = journey("the answer is 42");
+        Files.writeString(directory.resolve("journey.explain.en.yaml"), """
+                journey: journey
+                title: The answer
+                steps:
+                  - step: the answer is 41
+                    bubble: The answer
+                    speech: This is the answer.
+                """);
+
+        assertThat(execute("check", journey)).as("checking").isEqualTo(Main.REFUSED);
+        assertThat(output.toString(StandardCharsets.UTF_8)).as("what a person reads")
+                .contains("step 1 no longer matches the journey");
+        assertThat(main(WITH_PRESENTATION).execute("present", journey)).as("presenting").isEqualTo(Main.REFUSED);
+        assertThat(directory.resolve("runs")).as("nothing acted").doesNotExist();
+        assertThat(execute("run", journey)).as("a test needs no explanation").isEqualTo(Main.OK);
     }
 
     @Test
@@ -120,7 +160,11 @@ class MainTest {
     }
 
     private int execute(String... args) throws IOException {
+        return main(PROJECT).execute(args);
+    }
+
+    private Main main(Project project) {
         return new Main(new PrintStream(output, true, StandardCharsets.UTF_8), directory.resolve("runs"),
-                List.of(PROJECT)).execute(args);
+                List.of(project));
     }
 }

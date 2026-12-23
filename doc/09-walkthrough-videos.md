@@ -52,7 +52,11 @@ steps:
 - **Bubble:** a few words, readable at a glance.
 - **Speech:** one to three sentences that explain the purpose, not just the click.
 - **Zoom:** an optional control or region to enlarge.
-- `provewalk check` reports explanations whose step no longer exists and visible steps without an explanation.
+- **The file repeats every sentence in the order of the journey.** A changed, moved, new, or removed sentence is an error in
+  `provewalk check`, and `provewalk present` does not start. A changed sentence is shown beside the old one, so that
+  somebody looks whether the speech is still right. `provewalk run` does not need explanations.
+- **A sentence with placeholders** is repeated with its placeholders.
+- `hidden: true` instead of bubble and speech marks a sentence that the viewer does not see.
 - A pronunciation list covers product names and technical terms.
 
 Steps that only prepare the environment can be hidden. They run before the recording starts.

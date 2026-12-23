@@ -1,14 +1,11 @@
 package org.fuin.provewalk.surface.cli;
 
-import java.io.File;
 import java.io.IOException;
-import java.lang.ProcessBuilder.Redirect;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.fuin.provewalk.core.Timeline;
@@ -16,31 +13,28 @@ import org.fuin.provewalk.core.Timeline;
 /** Runs commands on this machine. Only a command that asks something gets a terminal. */
 public final class CommandLine {
 
-    /** A command that reads although nobody answers it finds the end at once. */
-    private static final Redirect NOTHING = Redirect.from(new File("/dev/null"));
+    private final Timeline timeline;
 
-    private final Optional<Timeline> timeline;
+    private final Audience audience;
 
-    private final Optional<VisibleTerminal> terminal;
-
-    private CommandLine(Optional<Timeline> timeline, Optional<VisibleTerminal> terminal) {
+    private CommandLine(Timeline timeline, Audience audience) {
         this.timeline = timeline;
-        this.terminal = terminal;
+        this.audience = audience;
     }
 
     /** For surfaces: every command is recorded in the timeline. */
     public static CommandLine recordedIn(Timeline timeline) {
-        return new CommandLine(Optional.of(timeline), Optional.empty());
+        return new CommandLine(timeline, new Nobody());
     }
 
     /** For readers: nothing is recorded. */
     public static CommandLine unrecorded() {
-        return new CommandLine(Optional.empty(), Optional.empty());
+        return new CommandLine((event, details) -> { }, new Nobody());
     }
 
     /** Types every command into a terminal and lets it write there. The result then contains no output. */
     public CommandLine visibleIn(VisibleTerminal visible) {
-        return new CommandLine(timeline, Optional.of(visible));
+        return new CommandLine(timeline, new Viewer(visible));
     }
 
     /**
@@ -71,7 +65,7 @@ public final class CommandLine {
      * @throws IOException The command could not be started.
      */
     public Session open(Command command) throws IOException, InterruptedException {
-        return Session.start(command, timeline, terminal);
+        return Session.start(command, timeline, audience);
     }
 
     private CommandResult dialog(Command command) throws IOException, InterruptedException, CommandFailedException {
@@ -87,19 +81,13 @@ public final class CommandLine {
             throws IOException, InterruptedException, CommandFailedException {
         final Path out = files.resolve("out");
         final Path err = files.resolve("err");
-        final ProcessBuilder builder = new ProcessBuilder(command.words())
-                .redirectInput(terminal.flatMap(VisibleTerminal::input).orElse(NOTHING))
-                .redirectOutput(terminal.map(VisibleTerminal::output).orElse(Redirect.to(out.toFile())))
-                .redirectError(terminal.map(VisibleTerminal::output).orElse(Redirect.to(err.toFile())));
-        command.directory().ifPresent(directory -> builder.directory(directory.toFile()));
-
-        if (terminal.isPresent()) {
-            builder.directory(terminal.get().type(command).toFile());
-        }
-        timeline.ifPresent(t -> t.record("command", Map.of("command", command.words())));
+        final ProcessBuilder builder = new ProcessBuilder(command.words());
+        audience.connect(builder, out, err);
+        audience.type(command, builder);
+        timeline.record("command", Map.of("command", command.words()));
         final Process process = builder.start();
         try {
-            timeline.ifPresent(t -> t.process(process.toHandle()));
+            timeline.process(process.toHandle());
             if (!process.waitFor(command.limit().toNanos(), TimeUnit.NANOSECONDS)) {
                 throw new CommandFailedException(
                         "\"" + command + "\" did not end within " + command.limit().toSeconds() + " s",
@@ -110,10 +98,8 @@ public final class CommandLine {
                 end(process);
             }
         }
-        timeline.ifPresent(t -> t.record("command-ended", Map.of("exitCode", process.exitValue())));
-        if (terminal.isPresent()) {
-            terminal.get().ended();
-        }
+        timeline.record("command-ended", Map.of("exitCode", process.exitValue()));
+        audience.ended();
         return new CommandResult(command, process.exitValue(), read(out), read(err));
     }
 

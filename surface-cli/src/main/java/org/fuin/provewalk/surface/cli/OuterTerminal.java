@@ -16,13 +16,13 @@ final class OuterTerminal {
 
     private final String before;
 
-    private final Thread hook;
+    private final ShutdownHook hook;
 
     private volatile boolean closed;
 
     private OuterTerminal(String before) {
         this.before = before;
-        this.hook = new Thread(this::restore);
+        this.hook = ShutdownHook.register(this::restore);
     }
 
     /** Starts passing on, or does nothing if this process has no terminal. */
@@ -32,7 +32,6 @@ final class OuterTerminal {
             return Optional.empty();
         }
         final OuterTerminal terminal = new OuterTerminal(before.get());
-        Runtime.getRuntime().addShutdownHook(terminal.hook);
         final Thread thread = new Thread(() -> terminal.passOn(keyboard), "terminal-replies");
         thread.setDaemon(true);
         thread.start();
@@ -62,7 +61,7 @@ final class OuterTerminal {
     /** Makes the terminal behave as before. */
     void close() {
         if (!closed) {
-            Runtime.getRuntime().removeShutdownHook(hook);
+            hook.cancel();
             restore();
         }
     }

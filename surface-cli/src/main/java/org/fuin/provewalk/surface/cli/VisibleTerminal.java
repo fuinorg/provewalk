@@ -109,17 +109,11 @@ public final class VisibleTerminal {
         return directory;
     }
 
-    /** Takes what is typed. */
-    @FunctionalInterface
-    interface Keyboard {
-        void type(String text) throws IOException;
-    }
-
     /**
      * Types an answer after leaving time to read the question. The command's own terminal shows what is typed. Enter is
      * not pressed.
      */
-    void answer(String text, Keyboard keyboard) throws IOException, InterruptedException {
+    void answer(String text, Audience.Keyboard keyboard) throws IOException, InterruptedException {
         pause(pace.reading());
         for (final int character : text.codePoints().toArray()) {
             keyboard.type(Character.toString(character));

@@ -75,6 +75,21 @@ class CommandLineTest {
     }
 
     @Test
+    void neverRecordsASecretAnswer() throws Exception {
+        final List<String> events = new ArrayList<>();
+        final Command command = Command.shell("printf 'Password: '; read -rs p; [ \"$p\" = hush ] && echo right | cat")
+                .answeringSecretly("Password:", "hush");
+
+        final CommandResult result =
+                CommandLine.recordedIn((event, details) -> events.add(event + details)).run(command);
+
+        assertThat(result.out()).contains("right").doesNotContain("hush");
+        assertThat(events).filteredOn(event -> event.startsWith("answer")).singleElement().asString()
+                .contains("(secret)").doesNotContain("hush");
+        assertThat(command.answers()).asString().doesNotContain("hush");
+    }
+
+    @Test
     void saysThatAQuestionDidNotAppear() {
         assertThatThrownBy(() -> commandLine.run(Command.of("echo", "nothing to ask").answering("Sure?", "y")))
                 .isInstanceOf(CommandFailedException.class).hasMessageContaining("ended with exit code 0")
@@ -100,6 +115,7 @@ class CommandLineTest {
     void commandReadsAsAPersonWouldTypeIt() {
         assertThat(Command.of("git", "commit", "-m", "Say hello")).hasToString("git commit -m 'Say hello'");
         assertThat(Command.of("echo", "it's", "")).hasToString("echo \"it's\" ''");
+        assertThat(Command.shell("echo a | cat > 'my file'")).hasToString("echo a | cat > 'my file'");
         assertThat(Command.of("echo", "it's $5")).hasToString("echo 'it'\\''s $5'");
     }
 

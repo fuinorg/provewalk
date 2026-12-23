@@ -3,16 +3,18 @@
 Porelo is the first project to use Provewalk. It runs AI agents in containers and holds back what they produce: an
 agent's push waits at a **gate** on the machine until a person approves it.
 
-The pilot follows someone who is new to Porelo. They have an existing Java project built with Maven, start an agent in
-it from the command line, and then review the new code in IntelliJ. The finished pilot proves this workflow with
+The pilot follows someone who is new to Porelo. Claude Code already runs on their PC. They install Porelo, start an agent
+in an existing Java project built with Maven, and then review the new code in IntelliJ. The finished pilot proves this workflow with
 automated tests and explains it in a narrated video.
 
 | Journey | Surface | What it shows |
 |---|---|---|
+| **P0** Install Porelo on a PC that already runs Claude Code | `cli` | Porelo is installed and checked, and its vault holds the sign-in of Claude Code |
 | **P1** First task in an existing Maven repository | `cli` | An agent changes Java code, and the change waits for a decision |
 | **P2** Review the new code in IntelliJ | `cli`, then `ide` | A person reads and approves exactly that change in the IDE |
 
-P1 ends where P2 needs to begin: with Java code waiting at the gate. P2 reuses every module of P1.
+P0 ends where P1 needs to begin: Porelo is there, and its vault holds a key for the agent. P1 ends where P2 needs to
+begin: with Java code waiting at the gate. P2 reuses every module of P1.
 
 **The pilot has five stages. Each one produces a usable result:**
 
@@ -26,7 +28,8 @@ P1 ends where P2 needs to begin: with Java code waiting at the gate. P2 reuses e
 
 ## 1. Scope
 
-- One Linux machine with the role `workstation`, used by one test account
+- One Linux machine with the role `workstation`, used by one test account. It is a virtual machine with a snapshot from
+  before the installation, with which P0 begins
 - An existing Maven repository with a commit history, cloned from a local bare repository as its `origin`
 - No Porelo file in the repository at first. The person accepts the setup that Porelo proposes. The repository goes into
   Porelo's built-in project `default`, which is `guarded`.
@@ -49,7 +52,45 @@ glance, but it is real Java code in a real project.
 **A real project also shows how Porelo sets up the container.** Its Maven adapter reads the project, proposes the JDK, the
 Maven version, and the hosts the build needs, and asks. After a yes, the agent can build the project and run its tests.
 
-## 3. Journey P1: First task in an existing Maven repository
+## 3. Journey P0: Install Porelo on a PC that already runs Claude Code
+
+```gherkin
+Feature: Install Porelo on a PC that already runs Claude Code
+
+  Scenario: Porelo is ready and its vault holds the API key of Claude Code
+    Given a PC on which Claude Code is signed in with "an API key" and Porelo is not installed
+    When the person adds the package source on cli
+    And the person installs "porelo*" on cli
+    And the person sets up the account on cli
+    And the person checks the PC on cli
+    And the person takes the sign-in of "claude" into the vault on cli
+    Then the environment is ready
+```
+
+| Module | Entry | Action | Outcome |
+|---|---|---|---|
+| **PC without Porelo** | None | Choose the passphrase of the test vault | Claude Code is signed in with the kind that the sentence names (lasting); no package of Porelo is installed, and the account has never used it (transient) |
+| **Add package source** | No package source for Porelo | Fetch the signing key, check its fingerprint, add the source | The source exists (lasting) |
+| **Install Porelo** | No package of Porelo is installed | `sudo apt install 'porelo*'`, confirmed with `y` | Porelo and its adapters for Claude Code and Maven are installed (lasting) |
+| **Set up account** | The account has never used Porelo | `porelo setup`, with the passphrase typed twice | The daemon answers, and the vault is open (lasting) |
+| **Check PC** | The daemon answers | `porelo doctor` | Porelo's check reports nothing as missing (lasting) |
+| **Take sign-in over** | The vault is open and holds no sign-in for the agent | `porelo vault import claude` | The vault holds exactly this kind of sign-in, and Claude Code keeps its own (lasting) |
+
+The last step is the same check with which P1 begins.
+
+**What the video explains:**
+
+- **The vault** is an encrypted store on the PC. It holds the real key, and the agent in the container only gets a
+  stand-in that is worthless anywhere else. The passphrase opens it and cannot be recovered.
+- **KeePassXC** appears in the answer of `porelo doctor` as not installed. It is needed later, for a project with an SSH
+  key of its own, and plays no role for a first task.
+
+**Two kinds of sign-in:** The journey uses `"an API key"`, as a sign-in through the Anthropic Console leaves it. A
+subscription needs a sign-in in the browser, so a person prepares that PC by hand, and the sentence then says
+`"a subscription"`. An imported subscription
+ends after a while, because Porelo does not renew it. `porelo vault login claude` creates a sign-in that Porelo renews.
+
+## 4. Journey P1: First task in an existing Maven repository
 
 ```gherkin
 Feature: First task in an existing Maven repository
@@ -86,7 +127,7 @@ With a request, the agent runs without a terminal of its own. The command shows 
 
 **Results saved in the checkpoint:** checkout, `origin`, task, initial commit, waiting commit.
 
-## 4. Journey P2: Review the new code in IntelliJ
+## 5. Journey P2: Review the new code in IntelliJ
 
 ```gherkin
 Feature: Review the agent's Java code in IntelliJ
@@ -123,7 +164,7 @@ Feature: Review the agent's Java code in IntelliJ
 The report includes a screenshot of the open Java diff. If the plugin asks an unexpected question, the module fails
 instead of confirming it.
 
-## 5. The video
+## 6. The video
 
 The video tells one continuous story of about three to four minutes. It is generated from P2, because P2 contains all
 steps of P1.
@@ -148,7 +189,7 @@ steps of P1.
 - Building the environment and starting the IDE are hidden or shortened.
 - The first version is in English. A German version needs only a second explanation file and a second presentation run.
 
-## 6. Readers
+## 7. Readers
 
 | Question | Source |
 |---|---|
@@ -164,7 +205,7 @@ steps of P1.
 The gate mirror is an internal detail of Porelo, although its own acceptance tests read it the same way. `porelo gate
 pending` has no JSON output today. A `--json` option would be a better long-term contract.
 
-## 7. Environment
+## 8. Environment
 
 | Needed | Purpose |
 |---|---|
@@ -193,13 +234,14 @@ from earlier runs. For P2, also: the plugin ZIP exists, Xvfb is installed, and t
 **Cleanup:** the task, the entry in `default`, the gate mirror, the checkout, and `origin`; for P2, also the IDE process
 and its directories.
 
-## 8. Build order
+## 9. Build order
 
 | Stage | Step | Done when |
 |---|---|---|
 | 1 | Minimal core: contract, runner, checkpoint, timeline events, `check`, `run` | A journey with sample modules passes and stops correctly |
 | 1 | Example repository, CLI surface, readers, and the modules of P1 | **P1 passes in a clean run** |
 | 1 | `resume` and `clean` | P1 resumes after a forced stop without starting a second task; cleanup leaves nothing behind |
+| 1 | The modules of P0 | **P0 passes on a fresh PC, and P1 passes right after it** |
 | 2 | IntelliJ surface: start the IDE, install the plugin, find controls | A test opens the project and the list of waiting pushes |
 | 2 | The modules of P2 | **P2 passes in a clean run** |
 | 3 | `present`: visible terminal, shared display, recording | **A plain video shows the complete workflow** |
@@ -211,7 +253,7 @@ An HTML report and the nightly schedule follow after the pilot. They can also be
 The generic parts are created in the Provewalk repository. Porelo's modules, readers, journeys, explanations, and test data
 live in `porelo-journeys`.
 
-## 9. Acceptance criteria
+## 10. Acceptance criteria
 
 1. P1 and P2 each pass ten clean runs in a row.
 2. P2 uses the modules of P1 without changing them.
@@ -226,7 +268,7 @@ live in `porelo-journeys`.
 11. A changed button position in the product needs only a new run, not a change to the video definition.
 12. A person who does not know Porelo can describe the workflow correctly after watching the video.
 
-## 10. To be verified
+## 11. To be verified
 
 - **Where an approval in the IDE sends the work.** For a task started in a checkout, Porelo states that approved work goes
   back to that checkout as `porelo/<task>` and that it never reaches `origin`. One manual run through the plugin confirms
@@ -241,7 +283,7 @@ live in `porelo-journeys`.
 - **Voice quality**, especially the pronunciation of terms such as Porelo, Maven, and IntelliJ.
 - **Duration.** Time limits are set after the first measured runs.
 
-## 11. Next journeys
+## 12. Next journeys
 
 Once P1 and P2 are stable, these steps add the most with the least effort:
 

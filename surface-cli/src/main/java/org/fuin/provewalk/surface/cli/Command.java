@@ -27,12 +27,26 @@ public record Command(List<String> words, Optional<Path> directory, Optional<Str
      *
      * @param question Part of the question, without line breaks. It must appear before the answer is typed.
      * @param text What the person types before pressing Enter.
+     * @param secret Whether the text must not appear in timelines and reports.
      */
-    public record Answer(String question, String text) {
+    public record Answer(String question, String text, boolean secret) {
+
+        /** What may be shown of the text. */
+        String shown() {
+            return secret ? "(secret)" : text;
+        }
+
+        /** Never contains a secret. */
+        @Override
+        public String toString() {
+            return "Answer[question=" + question + ", text=" + shown() + "]";
+        }
     }
 
     /** Enough for commands that only read or make small changes. */
     private static final Duration DEFAULT_LIMIT = Duration.ofSeconds(30);
+
+    private static final List<String> SHELL = List.of("bash", "-c");
 
     private static final Pattern PLAIN = Pattern.compile("[A-Za-z0-9_@%+=:,./-]+");
 
@@ -55,6 +69,11 @@ public record Command(List<String> words, Optional<Path> directory, Optional<Str
         return new Command(List.of(words), Optional.empty(), Optional.empty(), DEFAULT_LIMIT, List.of());
     }
 
+    /** Creates a command from a line that needs a shell, such as one with a pipe. It is shown as this line. */
+    public static Command shell(String line) {
+        return of(SHELL.get(0), SHELL.get(1), line);
+    }
+
     /** Runs in this directory. */
     public Command in(Path newDirectory) {
         return new Command(words, Optional.of(newDirectory), input, limit, answers);
@@ -72,14 +91,29 @@ public record Command(List<String> words, Optional<Path> directory, Optional<Str
 
     /** Runs the command at a terminal and gives this answer once the question appears. */
     public Command answering(String question, String text) {
+        return answering(new Answer(question, text, false));
+    }
+
+    /** Like {@link #answering(String, String)} with a text that is typed but never recorded, such as a password. */
+    public Command answeringSecretly(String question, String text) {
+        return answering(new Answer(question, text, true));
+    }
+
+    private Command answering(Answer answer) {
         final List<Answer> all = new ArrayList<>(answers);
-        all.add(new Answer(question, text));
+        all.add(answer);
         return new Command(words, directory, input, limit, all);
     }
 
     /** The words as a person would type them, with quotes where a shell needs them. */
     @Override
     public String toString() {
+        final boolean line = words.size() == SHELL.size() + 1 && words.subList(0, SHELL.size()).equals(SHELL);
+        return line ? words.get(SHELL.size()) : quoted();
+    }
+
+    /** The words as they are, with quotes where a shell needs them. */
+    String quoted() {
         return words.stream().map(Command::quoted).collect(Collectors.joining(" "));
     }
 

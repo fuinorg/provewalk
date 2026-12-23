@@ -60,7 +60,7 @@ final class Dialog {
     static List<String> words(Command command, Path typescript) throws IOException, InterruptedException {
         final String[] size = size().split(" ");
         return List.of("script", "--quiet", "--return", "--flush", "--command",
-                "stty rows " + size[0] + " cols " + size[1] + "; exec " + command, typescript.toString());
+                "stty rows " + size[0] + " cols " + size[1] + "; exec " + command.quoted(), typescript.toString());
     }
 
     /**
@@ -76,7 +76,7 @@ final class Dialog {
         for (final Command.Answer answer : command.answers()) {
             from = await(command, answer.question(), from, end);
             timeline.ifPresent(t -> t.record("answer",
-                    Map.of("question", answer.question(), "answer", answer.text())));
+                    Map.of("question", answer.question(), "answer", answer.shown())));
             if (terminal.isPresent()) {
                 terminal.get().answer(answer.text(), keyboard);
             } else {

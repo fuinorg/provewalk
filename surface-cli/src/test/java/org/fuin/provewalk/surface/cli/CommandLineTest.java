@@ -58,6 +58,33 @@ class CommandLineTest {
     }
 
     @Test
+    void answersQuestionsThatAreOnlyAskedAtATerminal() throws Exception {
+        final List<String> events = new ArrayList<>();
+        // The question is colored and broken into two lines, as in a narrow terminal.
+        final String asking = "[ -t 0 ] && [ -t 1 ] || exit 9; printf 'Really \033[1mdo\033[0m\\r\\n it? '; read a; "
+                + "printf 'Really do it? Name: '; read b; echo \"got $a and $b\"; exit 3";
+
+        final CommandResult result = CommandLine.recordedIn((event, details) -> events.add(event + " " + details.get("answer")))
+                .run(Command.of("sh", "-c", asking).in(directory.toRealPath())
+                        .answering("Really do it?", "yes").answering("Name:", "Ada"));
+
+        assertThat(result.exitCode()).isEqualTo(3);
+        assertThat(result.out()).contains("got yes and Ada");
+        assertThat(events).containsExactly(
+                "command null", "process null", "answer yes", "answer Ada", "command-ended null");
+    }
+
+    @Test
+    void saysThatAQuestionDidNotAppear() {
+        assertThatThrownBy(() -> commandLine.run(Command.of("echo", "nothing to ask").answering("Sure?", "y")))
+                .isInstanceOf(CommandFailedException.class).hasMessageContaining("ended with exit code 0")
+                .hasMessageContaining("\"Sure?\"").hasMessageContaining("nothing to ask");
+        assertThatThrownBy(() -> commandLine.run(
+                Command.of("sleep", "60").answering("Sure?", "y").within(Duration.ofMillis(500))))
+                .isInstanceOf(CommandFailedException.class).hasMessageContaining("is still running");
+    }
+
+    @Test
     void recordsCommandsInTheTimeline() throws Exception {
         final List<String> events = new ArrayList<>();
 

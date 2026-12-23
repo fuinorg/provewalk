@@ -27,28 +27,27 @@ P1 ends where P2 needs to begin: with Java code waiting at the gate. P2 reuses e
 ## 1. Scope
 
 - One Linux machine with the role `workstation`, used by one test account
-- A small existing Maven repository with a commit history, cloned from a local bare repository as its `origin`
-- No Porelo project file. The repository goes into Porelo's built-in project `default`, which is `guarded`.
+- An existing Maven repository with a commit history, cloned from a local bare repository as its `origin`
+- No Porelo file in the repository at first. The person accepts the setup that Porelo proposes. The repository goes into
+  Porelo's built-in project `default`, which is `guarded`.
 - A real AI agent with an inexpensive model. The journey checks the workflow and never the exact code, so that it does not
   depend on how the agent solves the task
 - No code host
 
-Not included: several machines, pull requests, rejecting work, Maven builds inside the container, and the Porelo
+Not included: several machines, pull requests, rejecting work, and the Porelo
 desktop app.
 
 ## 2. The example repository
 
-```text
-greeting/
-  pom.xml
-  src/main/java/com/example/Greeting.java
-  src/test/java/com/example/GreetingTest.java
-```
+The example is [utils4j](https://github.com/fuinorg/utils4j), a small public Java library with tests, built with Maven.
+The journey always uses the same commit. It clones the library into a local bare repository, which plays the person's
+`origin`, so nothing can reach the public repository.
 
-The agent's task is to greet a person by name, which means changing `Greeting.java` and `GreetingTest.java`.
-The change is small enough to understand at a glance, but it is real Java code with a meaningful diff. The repository
-and the change are kept as test data in `porelo-journeys`, where a regular Maven build proves that both versions
-compile and pass their tests.
+The agent's task is to add a method `abbreviate` to `Utils4J`, with tests. The change is small enough to understand at a
+glance, but it is real Java code in a real project.
+
+**A real project also shows how Porelo sets up the container.** Its Maven adapter reads the project, proposes the JDK, the
+Maven version, and the hosts the build needs, and asks. After a yes, the agent can build the project and run its tests.
 
 ## 3. Journey P1: First task in an existing Maven repository
 
@@ -57,26 +56,28 @@ Feature: First task in an existing Maven repository
 
   Scenario: An agent changes Java code and the change waits for review
     Given the environment is ready
-    And the existing Maven repository "greeting"
-    When the person starts task "work" in "greeting" on cli with the request "Let Greeting greet a person by name. Adapt the class and its test, then commit and push."
+    And the existing Maven repository "utils4j"
+    When the person starts task "work" in "utils4j" on cli with the request "Add a method abbreviate to Utils4J that shortens a text to a maximum length and ends it with three dots. Add tests, run them, then commit and push." and accepts the proposed setup
     Then the change of "work" waits at the gate
 ```
 
 | Module | Entry | Action | Outcome |
 |---|---|---|---|
 | **Environment is ready** | Machine reachable | Restore and run the preflight check | All checks pass |
-| **Existing repository** | Directory does not exist | Create the `origin` and clone it | Checkout is clean and matches `origin` (lasting) |
-| **Start task** | Clean checkout, no task with this name | Run `porelo task start` in the checkout | Task is running in project `default` (transient); the repository is listed there (lasting) |
-| **Change waits at the gate** (wait) | None | None | A commit that builds on the initial one waits. It changes both Java files and nothing outside `src`; the checkout and `origin` are unchanged |
+| **Existing repository** | Directory does not exist, and the project was built before on this account | Create the `origin` and clone it | Checkout is clean (transient) and matches `origin` (lasting) |
+| **Start task** | Clean checkout, no task with this name | Run `porelo task start` in the checkout and answer its question with yes | Task is running in project `default`, and its container has the Java version of the project (transient); the checkout has only the new `porelo.yml`, and the repository is listed there (lasting) |
+| **Change waits at the gate** (wait) | None | None | A commit that builds on the initial one waits. It changes the class and its test, and outside `src` at most the changelog or README; the tests passed in the container; the checkout and `origin` are unchanged |
 
 The last check is the point of the journey: **the new code exists, but it has not touched the person's repository.**
 
 **What the person types:**
 
 ```sh
-cd ~/greeting
-porelo task start work --agent claude --prompt 'Let Greeting greet a person by name. Adapt the class and its test, then commit and push.'
+cd ~/utils4j
+porelo task start work --agent claude --prompt 'Add a method abbreviate to Utils4J that shortens a text to a maximum length and ends it with three dots. Add tests, run them, then commit and push.'
 ```
+
+Porelo then shows what it found in the project and asks whether to write `porelo.yml`. The person answers `y`.
 
 **What the test adds:** `--model claude-haiku-5-5`, because the model is inexpensive and sufficient, and `--clearance
 deny`, which blocks unexpected connections without asking.
@@ -92,13 +93,13 @@ Feature: Review the agent's Java code in IntelliJ
 
   Scenario: The person approves the change in the IDE
     Given the environment is ready
-    And the existing Maven repository "greeting"
-    And the person starts task "work" in "greeting" on cli with the request "Let Greeting greet a person by name. Adapt the class and its test, then commit and push."
+    And the existing Maven repository "utils4j"
+    And the person starts task "work" in "utils4j" on cli with the request "Add a method abbreviate to Utils4J that shortens a text to a maximum length and ends it with three dots. Add tests, run them, then commit and push." and accepts the proposed setup
     And the change of "work" waits at the gate
-    When the person opens "greeting" on ide
+    When the person opens "utils4j" on ide
     And the person opens the review of "work" on ide
     And the person approves "work" on ide
-    Then the change of "work" is on its own branch in "greeting"
+    Then the change of "work" is on its own branch in "utils4j"
 ```
 
 | Module | Entry | Action | Outcome |
@@ -129,9 +130,9 @@ steps of P1.
 
 | Scene | On screen | Bubble | Spoken explanation |
 |---|---|---|---|
-| **1** Starting point | Terminal in `greeting`, project files | An ordinary Maven project | This is a small Java project. We would like an AI agent to improve it, but we want to stay in control. |
-| **2** Start the agent | The command with the request is typed; Porelo reports the task | One command starts the agent | One command is enough. The agent works in its own container and gets a copy of our code. |
-| **3** The agent works | The agent reads the code, changes it, commits, and pushes | The agent delivers its change | The agent changes a class and its test, and then hands in its work. |
+| **1** Starting point | Terminal in `utils4j`, project files | An ordinary Maven project | This is a Java library. We would like an AI agent to improve it, but we want to stay in control. |
+| **2** Start the agent | The command with the request is typed; Porelo proposes the setup, and the person accepts it | Porelo recognizes the project | One command is enough. Porelo sees that this is a Maven project and proposes a container with the right Java version. We agree, and the agent gets a copy of our code. |
+| **3** The agent works | The agent reads the code, changes it, runs the tests, commits, and pushes | The agent delivers its change | The agent adds the method and its tests, runs them in the container, and then hands in its work. |
 | **4** Nothing has changed yet | `porelo gate pending`, then `git status` | The change waits at the gate | The new code is waiting at the gate. Our own project is still untouched. |
 | **5** Open the review | IntelliJ, list of waiting pushes | Open the waiting change | We switch to IntelliJ. The Porelo plugin shows what is waiting for us. |
 | **6** Read the code | Java diff, enlarged | Read exactly what was written | Here we see every line the agent changed, just like in a normal code review. |
@@ -156,8 +157,9 @@ steps of P1.
 | Which commit waits at the gate? | Git: `refs/porelo/incoming/<task>` in the repository's gate mirror |
 | What does the commit change? | Git: comparison with the initial commit |
 | What has reached the checkout? | Git: branches of the checkout |
+| Which Java version does the container have, and did the tests pass? | `java -version` and Maven's test report in the container |
 | Is `origin` unchanged? | Git: branches of the bare repository |
-| Is the checkout unchanged? | `git status` and the current commit |
+| Is the checkout unchanged? | `git status`, which shows only `porelo.yml`, and the current commit |
 
 The gate mirror is an internal detail of Porelo, although its own acceptance tests read it the same way. `porelo gate
 pending` has no JSON output today. A `--json` option would be a better long-term contract.
@@ -168,19 +170,20 @@ pending` has no JSON output today. A `--json` option would be a better long-term
 |---|---|
 | Porelo and its daemon | Product under test |
 | Package `porelo-agent-claude` from the same Porelo build | The real agent |
+| Package `porelo-ecosystem-maven` from a matching build | Recognizes the Maven project |
 | An API key for Anthropic in the vault, with a spending limit | The agent calls its model |
 | Porelo plugin as a ZIP file | Installed in the test IDE by P2 |
 | IntelliJ IDEA 2026.1 or newer, a JDK, and Xvfb | IDE surface for P2 |
 | Terminal emulator, `ffmpeg`, and a fixed font | Recording and rendering (stages 3 to 5) |
 | Access to a text-to-speech provider | Narration (stage 5) |
-| Maven dependencies of the example in the local repository | The IDE can open the project without a network connection |
+| Maven dependencies of the example in the local repository | Porelo reads the Java version from the parent POM; the IDE can open the project without a network connection |
 
 **Rules:**
 
 - The account is used only for tests. Its only real credential is the API key of the agent, which stays in the vault. The
   IDE's remote connection has no authentication, so no other people use the machine.
 - The vault is unlocked without a time limit. A time limit can expire when a snapshot is restored.
-- The task image is built while the environment is prepared, so its build time is not part of the journey.
+- The first run on an account also builds the task image, which takes about a minute longer.
 - Porelo and plugin come from builds that work together. Their commits appear in the report.
 - Each IDE run starts with fresh configuration, system, and plugin directories.
 
@@ -231,8 +234,6 @@ live in `porelo-journeys`.
 - **Opening and approving a review through IDE Starter.** So far, the IDE has been driven only with an empty list of
   pushes.
 - **Opening the Maven project in a fresh IDE**, including the trust question and the Maven import.
-- **The first start in a Maven repository.** At a terminal, Porelo offers settings for Maven. The test runs without a
-  terminal and expects no question.
 - **Terminal and IDE on one display.** IDE Starter normally starts its own virtual display. If it cannot use a shared
   one, both are recorded separately and joined in the rendering.
 - **Element positions from the IDE.** Pointer and zoom need the screen position of a component, including a row in a
@@ -244,8 +245,7 @@ live in `porelo-journeys`.
 
 Once P1 and P2 are stable, these steps add the most with the least effort:
 
-1. **Accept Porelo's Maven settings** at the first start and run `mvn test` in the container.
-2. **Approve on `cli`** with `porelo approve`, which brings the change into the checkout.
-3. **Reject in IntelliJ**, with the reason reaching the agent.
-4. **A push that moves during the review**, which must not be approved unseen.
-5. **Work with the agent in its own session** instead of giving it one request.
+1. **Approve on `cli`** with `porelo approve`, which brings the change into the checkout.
+2. **Reject in IntelliJ**, with the reason reaching the agent.
+3. **A push that moves during the review**, which must not be approved unseen.
+4. **Work with the agent in its own session** instead of giving it one request.

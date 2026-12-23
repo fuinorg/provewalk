@@ -2,6 +2,7 @@ package org.fuin.provewalk.surface.cli;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -16,8 +17,19 @@ import java.util.stream.Collectors;
  * @param directory Where the command runs, or empty for the directory of this process.
  * @param input What the command reads from standard input, or empty for nothing.
  * @param limit Time after which the command is ended.
+ * @param answers What a person answers when the command asks, in this order. Such a command gets a terminal of its own.
  */
-public record Command(List<String> words, Optional<Path> directory, Optional<String> input, Duration limit) {
+public record Command(List<String> words, Optional<Path> directory, Optional<String> input, Duration limit,
+        List<Answer> answers) {
+
+    /**
+     * An answer to a question.
+     *
+     * @param question Part of the question, without line breaks. It must appear before the answer is typed.
+     * @param text What the person types before pressing Enter.
+     */
+    public record Answer(String question, String text) {
+    }
 
     /** Enough for commands that only read or make small changes. */
     private static final Duration DEFAULT_LIMIT = Duration.ofSeconds(30);
@@ -29,29 +41,40 @@ public record Command(List<String> words, Optional<Path> directory, Optional<Str
     /** Copies the words. */
     public Command {
         words = List.copyOf(words);
+        answers = List.copyOf(answers);
         if (words.isEmpty()) {
             throw new IllegalArgumentException("A command needs a program");
+        }
+        if (input.isPresent() && !answers.isEmpty()) {
+            throw new IllegalArgumentException("A command either reads its input or asks at its terminal");
         }
     }
 
     /** Creates a command with a limit of 30 seconds and no input. */
     public static Command of(String... words) {
-        return new Command(List.of(words), Optional.empty(), Optional.empty(), DEFAULT_LIMIT);
+        return new Command(List.of(words), Optional.empty(), Optional.empty(), DEFAULT_LIMIT, List.of());
     }
 
     /** Runs in this directory. */
     public Command in(Path newDirectory) {
-        return new Command(words, Optional.of(newDirectory), input, limit);
+        return new Command(words, Optional.of(newDirectory), input, limit, answers);
     }
 
     /** Gives the command this text to read. */
     public Command reading(String newInput) {
-        return new Command(words, directory, Optional.of(newInput), limit);
+        return new Command(words, directory, Optional.of(newInput), limit, answers);
     }
 
     /** Ends the command after this time. */
     public Command within(Duration newLimit) {
-        return new Command(words, directory, input, newLimit);
+        return new Command(words, directory, input, newLimit, answers);
+    }
+
+    /** Runs the command at a terminal and gives this answer once the question appears. */
+    public Command answering(String question, String text) {
+        final List<Answer> all = new ArrayList<>(answers);
+        all.add(new Answer(question, text));
+        return new Command(words, directory, input, limit, all);
     }
 
     /** The words as a person would type them, with quotes where a shell needs them. */

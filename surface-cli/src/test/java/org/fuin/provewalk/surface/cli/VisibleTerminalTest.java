@@ -55,4 +55,18 @@ class VisibleTerminalTest {
         assertThat(result.exitCode()).isEqualTo(3);
         assertThat(events).hasSize(9).startsWith("command", "process", "command-ended");
     }
+
+    @Test
+    void viewerSeesTheQuestionAndTheTypedAnswer() throws Exception {
+        final Path screen = home.resolve("screen");
+        try (PrintStream out = new PrintStream(new FileOutputStream(screen.toFile(), true), true,
+                StandardCharsets.UTF_8)) {
+            final VisibleTerminal terminal = new VisibleTerminal(
+                    out, Redirect.appendTo(screen.toFile()), home, VisibleTerminal.Pace.NONE);
+            CommandLine.unrecorded().visibleIn(terminal)
+                    .run(Command.of("sh", "-c", "printf 'Sure? '; read a; echo \"got $a\"").answering("Sure?", "yes"));
+        }
+
+        assertThat(Files.readString(screen)).contains("Sure? yes\r\ngot yes\r\n");
+    }
 }

@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.fuin.provewalk.core.Timeline;
 
-/** Runs commands on this machine without a terminal. */
+/** Runs commands on this machine. Only a command that asks something gets a terminal. */
 public final class CommandLine {
 
     private final Optional<Timeline> timeline;
@@ -51,7 +51,7 @@ public final class CommandLine {
         try {
             return run(command, files);
         } finally {
-            for (final String name : List.of("in", "out", "err")) {
+            for (final String name : List.of("in", "out", "err", "typescript")) {
                 Files.deleteIfExists(files.resolve(name));
             }
             Files.delete(files);
@@ -63,20 +63,30 @@ public final class CommandLine {
         final Path in = Files.writeString(files.resolve("in"), command.input().orElse(""));
         final Path out = files.resolve("out");
         final Path err = files.resolve("err");
-        final ProcessBuilder builder = new ProcessBuilder(command.words())
-                .redirectInput(in.toFile())
+        final Path typescript = files.resolve("typescript");
+        final boolean asks = !command.answers().isEmpty();
+        final ProcessBuilder builder = new ProcessBuilder(asks ? Dialog.words(command, typescript) : command.words())
+                .redirectInput(asks ? Redirect.PIPE : Redirect.from(in.toFile()))
                 .redirectOutput(terminal.map(VisibleTerminal::output).orElse(Redirect.to(out.toFile())))
                 .redirectError(terminal.map(VisibleTerminal::output).orElse(Redirect.to(err.toFile())));
+        if (asks) {
+            // A program at a terminal needs to know its kind, also when this process has none.
+            builder.environment().putIfAbsent("TERM", "xterm-256color");
+        }
         command.directory().ifPresent(directory -> builder.directory(directory.toFile()));
 
         if (terminal.isPresent()) {
             builder.directory(terminal.get().type(command).toFile());
         }
         timeline.ifPresent(t -> t.record("command", Map.of("command", command.words())));
+        final long end = System.nanoTime() + command.limit().toNanos();
         final Process process = builder.start();
         try {
             timeline.ifPresent(t -> t.process(process.toHandle()));
-            if (!process.waitFor(command.limit().toMillis(), TimeUnit.MILLISECONDS)) {
+            if (asks) {
+                new Dialog(process, typescript, timeline, terminal).answer(command, end);
+            }
+            if (!process.waitFor(end - System.nanoTime(), TimeUnit.NANOSECONDS)) {
                 throw new CommandFailedException(
                         "\"" + command + "\" did not end within " + command.limit().toSeconds() + " s",
                         read(out), read(err));

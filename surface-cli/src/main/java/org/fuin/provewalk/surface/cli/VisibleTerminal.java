@@ -1,6 +1,8 @@
 package org.fuin.provewalk.surface.cli;
 
+import java.io.IOException;
 import java.io.PrintStream;
+import java.io.Writer;
 import java.lang.ProcessBuilder.Redirect;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -96,6 +98,19 @@ public final class VisibleTerminal {
         }
         line(command.toString());
         return directory;
+    }
+
+    /** Types an answer after leaving time to read the question. The command's own terminal shows what is typed. */
+    void answer(String text, Writer keyboard) throws IOException, InterruptedException {
+        pause(pace.reading());
+        for (final int character : text.codePoints().toArray()) {
+            keyboard.write(Character.toString(character));
+            keyboard.flush();
+            pause(pace.key());
+        }
+        pause(pace.enter());
+        keyboard.write('\n');
+        keyboard.flush();
     }
 
     /** Shows the next prompt and leaves time for reading the answer. */

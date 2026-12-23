@@ -11,7 +11,7 @@ instead of starting over. The same journeys can be turned into narrated videos t
 [![LGPLv3 License](https://img.shields.io/badge/license-LGPLv3-blue.svg)](LICENSE)
 
 **Status:** early development. The `provewalk` command validates, runs, and resumes journeys on one machine through the
-`cli` surface, writes checkpoints and timelines, and removes what a run created. `provewalk present` plays a
+`cli` and `ide` surfaces, writes checkpoints and timelines, and removes what a run created. `provewalk present` plays a
 journey for a viewer by typing its commands into the terminal. Nothing is recorded yet. The documents below describe
 the target. [Chapter 07](doc/07-architecture.md) states which building blocks have been tried in prototypes.
 
@@ -68,6 +68,7 @@ Requires JDK 25. The libraries run on Java 21 or later.
 |---|---|---|
 | `core` | `org.fuin.provewalk:provewalk-core` | Module contract, runner, checkpoint, timeline, report, cleanup |
 | `surface-cli` | `org.fuin.provewalk:provewalk-surface-cli` | Runs commands and records them in the timeline |
+| `surface-intellij` | `org.fuin.provewalk:provewalk-surface-intellij` | Works with an IntelliJ-based IDE and records it in the timeline |
 | `cli` | `org.fuin.provewalk:provewalk-cli` | The `provewalk` command |
 
 A project contributes its modules, readers, and surfaces through an implementation of `org.fuin.provewalk.core.Project`

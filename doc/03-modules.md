@@ -39,7 +39,7 @@ Every outcome is described along two dimensions.
 | Display | An independent reader | The surface |
 
 A display check catches an interface that shows incorrect data even though the underlying state is correct.
-The code does not mark display checks yet; no journey has one.
+The code does not mark display checks yet.
 
 **How long it holds**
 

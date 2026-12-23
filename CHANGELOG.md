@@ -6,4 +6,5 @@ Release notes for Provewalk.
 
 - Initial project setup
 - Core: module contract, journey validation, runner, checkpoint, and timeline
+- IntelliJ surface: starts an IDE with the plugins under test and works with it
 - CLI surface, and the `provewalk` command with `check`, `run`, `present`, `resume`, and `clean`

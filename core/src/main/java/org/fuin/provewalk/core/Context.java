@@ -1,6 +1,7 @@
 package org.fuin.provewalk.core;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -40,11 +41,16 @@ public final class Context {
 
     /** Returns a result saved by an earlier module. */
     public String result(String name) {
-        final String result = earlierResults.get(name);
-        if (result == null) {
-            throw new IllegalStateException("No earlier module saved the result \"" + name + "\"");
-        }
-        return result;
+        return findResult(name).orElseThrow(
+                () -> new IllegalStateException("No earlier module saved the result \"" + name + "\""));
+    }
+
+    /**
+     * Returns a result saved by an earlier module, or empty if there is none. A module that can also be the first one of a
+     * journey then reads the value itself.
+     */
+    public Optional<String> findResult(String name) {
+        return Optional.ofNullable(earlierResults.get(name));
     }
 
     /**

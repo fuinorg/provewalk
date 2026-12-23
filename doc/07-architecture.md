@@ -46,7 +46,7 @@ my-product-journeys/
 | Journey notation | Gherkin, read with the Cucumber Gherkin parser; no Cucumber runner |
 | Web | Playwright for Java |
 | Desktop | Control interface in a test build |
-| IntelliJ-based IDEs | JetBrains IDE Starter and Driver, with a thin Kotlin layer |
+| IntelliJ-based IDEs | The protocol of the JetBrains Driver, spoken from Java with the classes of the installed IDE |
 | Display on Linux | Xvfb with a fixed resolution |
 | Videos | `ffmpeg` and a replaceable text-to-speech provider |
 | Data files | JSON with published schemas; YAML for explanations |
@@ -75,15 +75,20 @@ confirm that the main screen appears.
 
 ## 5. IDE surface
 
-IDE Starter launches a real IDE with the plugin under test, and Driver operates it through its component tree.
+The surface starts an installed IDE with the plugin under test and operates it through its component tree. It uses the
+remote interface that JetBrains made for its Driver and ships inside the IDE.
 
 - Controls are found by a fixed component name that does not depend on visible text or language. The plugin provides
   one for every control used by journeys.
 - Every run uses fresh configuration, system, and plugin directories.
 - The remote connection has no authentication by default. An IDE therefore runs on a machine without other users, or
   the connection is secured. Parallel IDEs on one machine need separate ports.
-- The IDE surface is an optional plugin. Its JetBrains dependencies are downloaded for testing and never
-  redistributed. Their licenses are checked for each version used.
+- The classes that travel between the two sides are loaded from the installed IDE, so both always have the same version.
+  The IDE surface therefore has no JetBrains dependency, neither for building nor in what is published.
+- The IDE runs on a virtual display of its own. It must be told to use X11, since it otherwise finds a Wayland desktop
+  even if its environment names none.
+- What the plugin gives no name, such as the IDE's own Git views, is found by the class of the component. These names can
+  change with a new IDE version.
 
 ## 6. Feasibility
 
@@ -95,7 +100,7 @@ Prototypes with small test programs and one real IDE plugin show the following:
 | Cucumber as the runner | Not suitable: cannot resume at a step or share steps between variants |
 | Control interface in a Flutter release build on Linux | Works: tapping, text entry, scrolling, dialogs, and rejection of unknown keys each passed 10 of 10 times in a small sample app |
 | Shipped build without the control interface | Confirmed for the sample app |
-| IDE Starter and Driver with a real plugin under Xvfb | Works: opened a tool window, clicked, and read text. The IDE was ready in about 30 seconds. |
+| The Driver's protocol with a real plugin under Xvfb | Works: opened a Maven project, clicked rows, buttons, and text, and read trees, a difference, and a dialog with their positions. The IDE was ready in about 30 seconds. |
 | Image and text recognition for desktop apps | Too fragile for journeys: light text on colored buttons was found 0 of 10 times. Suitable at most for a smoke test. |
 
 **Not yet demonstrated:**
@@ -106,4 +111,4 @@ Prototypes with small test programs and one real IDE plugin show the following:
 - snapshots at a branch point;
 - real modules with entries, readers, and resume working together;
 - the web, API, and MCP surfaces, and environment providers;
-- recording, element positions from the IDE, overlays, and synchronized speech.
+- recording, overlays, and synchronized speech.

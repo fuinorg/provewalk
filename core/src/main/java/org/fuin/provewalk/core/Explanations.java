@@ -27,13 +27,18 @@ public final class Explanations {
 
     /** What the viewer is told about a sentence, or that the sentence is hidden. */
     private record Explained(@Nullable String step, @Nullable Before before, @Nullable String bubble,
-            @Nullable String speech, @Nullable String zoom, boolean hidden) {
+            @Nullable String speech, @Nullable String zoom, @Nullable Double typing, boolean hidden) {
 
         private boolean complete() {
             return hidden
-                    ? before == null && bubble == null && speech == null && zoom == null
+                    ? before == null && bubble == null && speech == null && zoom == null && typing == null
                     : hasText(bubble) && hasText(speech) && (before == null || before.complete());
         }
+    }
+
+    /** At least the recorded speed: slower typing would only leave the viewer waiting. */
+    private static boolean validTyping(Explained step) {
+        return step.typing() == null || step.typing() >= 1;
     }
 
     /** What the viewer is told about the picture as it is before the step begins. */
@@ -108,6 +113,9 @@ public final class Explanations {
         }
         final List<Explained> steps = content.steps() == null ? List.of() : content.steps();
         for (int i = 0; i < steps.size(); i++) {
+            if (!validTyping(steps.get(i))) {
+                problems.add(name + ", step " + (i + 1) + ": typing must be at least 1, the recorded speed");
+            }
             if (!steps.get(i).complete()) {
                 problems.add(name + ", step " + (i + 1) + ": it needs a bubble and speech, or only \"hidden: true\"");
             }

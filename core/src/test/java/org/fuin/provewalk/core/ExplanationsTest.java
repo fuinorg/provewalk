@@ -45,6 +45,15 @@ class ExplanationsTest {
     }
 
     @Test
+    void typingIsNeverSlowerThanRecorded() throws Exception {
+        write("j.explain.en.yaml", file(shown(CREATE) + "    typing: 2.5\n"));
+        assertThat(Explanations.check(journey(CREATE))).as("faster").containsExactly("en");
+
+        write("j.explain.en.yaml", file(shown(CREATE) + "    typing: 0.5\n"));
+        assertThat(problems(CREATE)).as("slower").contains("step 1: typing must be at least 1");
+    }
+
+    @Test
     void journeyNeedsNoExplanation() throws Exception {
         assertThat(Explanations.check(journey(CREATE))).as("languages").isEmpty();
     }

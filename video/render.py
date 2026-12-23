@@ -35,6 +35,7 @@ BEFORE_SPEECH = 0.4
 AFTER_SPEECH = 0.9
 LONGEST_PAUSE = 1.5
 SHORTEST_WAIT = 5.0
+VOICE = {"de": "Die Stimme ist KI-generiert", "en": "The voice is AI-generated"}
 SKIPPED = {"de": "Vorgespult", "en": "Skipping ahead"}
 
 MARK = re.compile(rb"\x1b\]7391;provewalk ([^\x07]*)\x07")
@@ -119,10 +120,10 @@ def shorten_pauses(span):
     span.data, span.end = data, span.end - saved
 
 
-def plan(before, steps, speeches):
+def plan(before, steps, speeches, typing):
     """Returns what is written when, the steps with their beginning, the skipped parts, and the length."""
     writes, starts, skipped, now = [(0.0, value) for _, value in before], [], [], 1.0
-    for spans, speech in zip(steps, speeches):
+    for spans, speech, fastest in zip(steps, speeches, typing):
         starts.append(now)
         begin = now
         need = BEFORE_SPEECH + speech + AFTER_SPEECH if speech else 0.0
@@ -132,15 +133,18 @@ def plan(before, steps, speeches):
         waits = [span for span in spans if span.waiting]
         watching = sum(span.length() for span in spans if not span.waiting)
         shortest = {id(span): min(span.length(), SHORTEST_WAIT) for span in waits}
-        spare = max(0.0, need - watching - sum(shortest.values()))
+        typed = 1.0
+        if watching > 0:
+            typed = min(1.0, max(1 / fastest, (need - sum(shortest.values())) / watching))
+        spare = max(0.0, need - watching * typed - sum(shortest.values()))
         left = sum(span.length() - shortest[id(span)] for span in waits)
         for span in spans:
-            length = span.length()
+            length = span.length() * (1.0 if span.waiting else typed)
             if span.waiting and left > 0:
                 length = shortest[id(span)] + min(1.0, spare / left) * (length - shortest[id(span)])
             factor = length / span.length() if span.length() else 1.0
             writes += [(now + (time - span.begin) * factor, value) for time, value in span.data]
-            if factor < 0.7:
+            if span.waiting and factor < 0.7:
                 skipped.append((now, now + length, 1 / factor))
             now += length
         now = max(now, begin + need)
@@ -236,7 +240,7 @@ def write_text(context, text, font, x, y, rgb, align=0.0):
     return width
 
 
-def draw(context, screen, title, bubble, alpha, number, count, skipped):
+def draw(context, screen, title, bubble, alpha, number, count, skipped, voice):
     context.set_source_rgb(0.055, 0.075, 0.11)
     context.paint()
     width, height = screen.width + 24, screen.height + TITLE_BAR + 20
@@ -263,7 +267,8 @@ def draw(context, screen, title, bubble, alpha, number, count, skipped):
         context.fill()
         write_text(context, f"▶▶  {skipped[0]}  {skipped[1]:.0f}×", "Ubuntu Sans Bold 14",
                    x + width - 160, y + TITLE_BAR + 40, (0.1, 0.08, 0.02, 1), 0.5)
-    top = y + height + (HEIGHT - y - height - 84) / 2
+    write_text(context, voice, "Ubuntu Sans 13", x + width - 8, HEIGHT - 20, (0.55, 0.6, 0.68, 1), 1.0)
+    top = y + height + (HEIGHT - y - height - 84) / 2 - 6
     if bubble:
         rounded(context, x, top, width, 84, 20)
         context.set_source_rgba(0.15, 0.39, 0.78, alpha)
@@ -303,18 +308,19 @@ def main():
     before, steps = split(read_recording(out, timing))
     if len(steps) != count:
         sys.exit(f"The recording has {len(steps)} steps, but {count} are explained")
+    typing = [1.0 if early else float(content["steps"][number - 1].get("typing", 1)) for number, early, _, _ in explained]
     # Nothing is written while the picture before a step is explained.
     steps = [[] if early else steps[number - 1] for number, early, _, _ in explained]
     texts = [text for _, _, _, text in explained]
     files = [speech_file(speech_folder, text, language, voice) for text in texts]
     speeches = [duration(file) for file in files]
-    writes, starts, skipped, length = plan(before, steps, speeches)
+    writes, starts, skipped, length = plan(before, steps, speeches, typing)
 
     video = pathlib.Path(video)
     captions = video.with_suffix(".srt")
     captions.write_text(subtitles(starts, texts, speeches), encoding="utf-8")
     chapters = video.with_suffix(".chapters")
-    chapters.write_text(";FFMETADATA1\ntitle=" + content["title"] + "\n" + "".join(
+    chapters.write_text(";FFMETADATA1\ntitle=" + content["title"] + "\ncomment=" + VOICE[language] + "\n" + "".join(
         f"[CHAPTER]\nTIMEBASE=1/1000\nSTART={round(start * 1000)}\nEND={round(end * 1000)}\ntitle={bubble}\n"
         for start, end, (_, _, bubble, _) in zip(starts, starts[1:] + [length], explained)), encoding="utf-8")
 
@@ -351,7 +357,7 @@ def main():
         speed = next(((SKIPPED[language], factor) for begin, end, factor in skipped if begin <= now < end), None)
         state = (step, alpha, speed)
         if fresh or state != shown:
-            draw(context, screen, content["title"], bubble, alpha, number, count, speed)
+            draw(context, screen, content["title"], bubble, alpha, number, count, speed, VOICE[language])
             surface.flush()
             shown = state
         encoder.stdin.write(surface.get_data())

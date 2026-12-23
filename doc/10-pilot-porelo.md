@@ -108,7 +108,7 @@ Feature: Review the agent's Java code in IntelliJ
     When the person opens "greeting" on ide
     And the person opens the review of "work" on ide
     And the person approves "work" on ide
-    Then the change of "work" is on its own branch in "origin"
+    Then the change of "work" is on its own branch in "greeting"
 ```
 
 | Module | Entry | Action | Outcome |
@@ -116,7 +116,7 @@ Feature: Review the agent's Java code in IntelliJ
 | **Open project** | Checkout exists | Start IntelliJ with the plugin and open the checkout | The project is open and the IDE is ready (transient) |
 | **Open review** | The commit waits at the gate | Show the waiting pushes and click the push | The review lists the same changed files as Git (display) |
 | **Approve** | The review is open at the waiting commit | Click *Approve*, keep the suggested branch, confirm | The push no longer waits at the gate (lasting) |
-| **Change is in origin** (wait) | The push was approved | None | Branch `porelo/work` in `origin` points to exactly the reviewed commit; `main` and the working copy are unchanged (lasting) |
+| **Change is in the checkout** (wait) | The push was approved | None | Branch `porelo/work` in the checkout points to exactly the reviewed commit; `main`, the working copy, and `origin` are unchanged (lasting) |
 
 **IDE controls:** The Porelo plugin already gives its controls fixed component names for end-to-end tests.
 
@@ -146,7 +146,7 @@ steps of P1.
 | **5** Open the review | IntelliJ, list of waiting pushes | Open the waiting change | We switch to IntelliJ. The Porelo plugin shows what is waiting for us. |
 | **6** Read the code | Java diff, enlarged | Read exactly what was written | Here we see every line the agent changed, just like in a normal code review. |
 | **7** Approve | *Approve* and the branch name | Approve what you have read | We approve the change. Only the commit we have just read is passed on. |
-| **8** Result | Terminal with the new branch | On its own branch | The work is now on its own branch. We decide when to merge it. |
+| **8** Result | Terminal with the new branch | On its own branch | The work is now in our project, on its own branch. We decide when to merge it. |
 
 **Details:**
 
@@ -164,7 +164,8 @@ steps of P1.
 | Is the task running? | `porelo task list --json` |
 | Which commit waits at the gate? | Git: `refs/porelo/incoming/<task>` in the repository's gate mirror |
 | What does the commit change? | Git: comparison with the initial commit |
-| What has reached `origin`? | Git: branches of the bare repository |
+| What has reached the checkout? | Git: branches of the checkout |
+| Is `origin` unchanged? | Git: branches of the bare repository |
 | Is the checkout unchanged? | `git status` and the current commit |
 
 The gate mirror is an internal detail of Porelo, although its own acceptance tests read it the same way. `porelo gate
@@ -233,9 +234,9 @@ live in `porelo-journeys`.
 
 ## 10. To be verified
 
-- **Where an approval in the IDE sends the work.** Porelo's documentation describes `origin` as the destination for a
-  checkout in `default`, but also says that Porelo does not push to the person's remote. One manual run settles this
-  before P2 is built.
+- **Where an approval in the IDE sends the work.** For a task started in a checkout, Porelo states that approved work goes
+  back to that checkout as `porelo/<task>` and that it never reaches `origin`. One manual run through the plugin confirms
+  this before P2 is built.
 - **Opening and approving a review through IDE Starter.** So far, the IDE has been driven only with an empty list of
   pushes.
 - **Opening the Maven project in a fresh IDE**, including the trust question and the Maven import.

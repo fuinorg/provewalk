@@ -1,5 +1,9 @@
 .*
 !.gitignore
+!.agents
+!.claude
+.claude/*
+!.claude/skills
 !.gitattributes
 !.gitkeep
 !.editorconfig

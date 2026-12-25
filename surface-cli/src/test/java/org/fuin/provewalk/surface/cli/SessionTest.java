@@ -43,6 +43,18 @@ class SessionTest {
     }
 
     @Test
+    void programThatHasNotWrittenAnythingIsNotAtRest() throws Exception {
+        try (Session session = CommandLine.unrecorded()
+                .open(Command.of("sh", "-c", "sleep 1; echo there; sleep 30").within(Duration.ofSeconds(20)))) {
+            final long begin = System.nanoTime();
+            session.awaitQuiet(Duration.ofMillis(200));
+
+            assertThat(Duration.ofNanos(System.nanoTime() - begin)).as("the wait until the program has written and rested")
+                    .isGreaterThan(Duration.ofSeconds(1));
+        }
+    }
+
+    @Test
     void doesNotFindATextASecondTime() throws Exception {
         try (Session session = CommandLine.unrecorded()
                 .open(Command.of("sh", "-c", "echo once; sleep 30").within(Duration.ofMillis(700)))) {

@@ -110,7 +110,8 @@ public final class Session implements AutoCloseable {
     }
 
     /**
-     * Waits until the command has written nothing for a while, such as a program that has built up its screen.
+     * Waits until the command has written nothing for a while, such as a program that has built up its screen. One that has
+     * not written anything yet is still starting.
      *
      * @throws CommandFailedException It did not come to rest within the command's limit.
      */
@@ -124,7 +125,7 @@ public final class Session implements AutoCloseable {
             }
             Thread.sleep(LOOK_AGAIN_MILLIS);
             final int now = typescript.text().length();
-            if (now != length) {
+            if (now != length || now == 0 && isOpen()) {
                 length = now;
                 since = System.nanoTime();
             }

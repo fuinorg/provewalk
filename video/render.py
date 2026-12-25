@@ -40,6 +40,7 @@ LONGEST_PAUSE = 1.5
 SCREEN_TOP, SCREEN_HEIGHT = 60, 900
 CLICK = 0.6
 SHORTEST_WAIT = 5.0
+# Stands only in the metadata, so that the explanation has the whole width.
 VOICE = {"de": "Die Stimme ist KI-generiert", "en": "The voice is AI-generated"}
 SKIPPED = {"de": "Vorgespult", "en": "Skipping ahead"}
 
@@ -292,7 +293,7 @@ def write_text(context, text, font, x, y, rgb, align=0.0):
     return width
 
 
-def draw(context, screen, title, bubble, alpha, number, count, skipped, voice):
+def draw(context, screen, title, bubble, alpha, number, count, skipped):
     context.set_source_rgb(0.055, 0.075, 0.11)
     context.paint()
     width, height = screen.width + 24, screen.height + TITLE_BAR + 20
@@ -315,9 +316,8 @@ def draw(context, screen, title, bubble, alpha, number, count, skipped, voice):
     context.restore()
     if skipped:
         draw_skipped(context, skipped, x + width - 300, y + TITLE_BAR + 16)
-    note = write_text(context, voice, "Ubuntu Sans 13", x + width - 8, BUBBLE_TOP + BUBBLE / 2, (0.55, 0.6, 0.68, 1), 1.0)
     if bubble:
-        draw_bubble(context, bubble, alpha, number, count, x, BUBBLE_TOP, width - note - 32, BUBBLE)
+        draw_bubble(context, bubble, alpha, number, count, x, BUBBLE_TOP, width, BUBBLE)
 
 
 def draw_skipped(context, skipped, x, y):
@@ -337,7 +337,7 @@ def draw_bubble(context, bubble, alpha, number, count, x, y, width, height):
                (0.85, 0.91, 1, alpha), 1.0)
 
 
-def draw_other(context, picture, clicks, bubble, alpha, number, count, skipped, voice):
+def draw_other(context, picture, clicks, bubble, alpha, number, count, skipped):
     """Draws the other screen in its own size, with the explanation above it."""
     context.set_source_rgb(0.055, 0.075, 0.11)
     context.paint()
@@ -351,9 +351,8 @@ def draw_other(context, picture, clicks, bubble, alpha, number, count, skipped, 
         context.stroke()
     if skipped:
         draw_skipped(context, skipped, WIDTH - 340, SCREEN_TOP + 60)
-    note = write_text(context, voice, "Ubuntu Sans 13", WIDTH - MARGIN, SCREEN_TOP / 2, (0.55, 0.6, 0.68, 1), 1.0)
     if bubble:
-        draw_bubble(context, bubble, alpha, number, count, MARGIN, 5, WIDTH - 2 * MARGIN - note - 24, SCREEN_TOP - 10)
+        draw_bubble(context, bubble, alpha, number, count, MARGIN, 5, WIDTH - 2 * MARGIN, SCREEN_TOP - 10)
 
 
 def probe(file, entry):
@@ -446,11 +445,11 @@ def main():
             begin, end, source, source_end = part
             passed = min(1.0, (now - begin) / (end - begin)) if end > begin else 1.0
             if other.show(source + passed * (source_end - source)) or state != shown:
-                draw_other(context, other.surface, rings, bubble, alpha, number, count, speed, VOICE[language])
+                draw_other(context, other.surface, rings, bubble, alpha, number, count, speed)
                 surface.flush()
                 shown = state
         elif fresh or state != shown:
-            draw(context, screen, content["title"], bubble, alpha, number, count, speed, VOICE[language])
+            draw(context, screen, content["title"], bubble, alpha, number, count, speed)
             surface.flush()
             shown = state
         encoder.stdin.write(surface.get_data())

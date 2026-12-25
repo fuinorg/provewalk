@@ -61,8 +61,10 @@ Provewalk has no web surface yet).
 
 ## More
 
+- [Getting started](doc/getting-started.md): test your own software and make a narrated video of it, step by step
+- [Example](example/README.md): a small, complete project to copy
 - [Documents](doc/README.md): how it works in detail, with a [glossary](doc/10-glossary.md)
-- [Building](doc/11-building.md): how to build it, how to use it in a project, and how a project adds its own steps
+- [Building](doc/11-building.md): how to build Provewalk itself, and which libraries a project needs
 
 ## License
 

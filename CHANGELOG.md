@@ -11,3 +11,4 @@ Release notes for Provewalk.
 - Desktop surface, first for Flutter apps on Linux: works with the app as it is shipped
 - CLI surface, and the `provewalk` command with `check`, `run`, `present`, `resume`, and `clean`
 - Video: `provewalk render` makes narrated videos from a recorded run
+- Example project, and a guide for testing your own software and making a video of it

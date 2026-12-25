@@ -1,0 +1,23 @@
+journey: keep-notes
+title: Keep your notes in the terminal
+steps:
+  - step: there are no notes yet
+    bubble: We start with nothing
+    speech: >
+      I often forget small things. So I write them down where I work anyway, in the terminal.
+  - step: the person writes the note "Buy milk" on cli
+    bubble: One command, one note
+    speech: >
+      One command is enough, and my first note is kept.
+  - step: the person writes the note "Call Anna" on cli
+    bubble: And another one
+    speech: >
+      The second one is simply added.
+  - step: the person lists the notes on cli
+    bubble: Everything is still there
+    speech: >
+      Later, I look at my list, and both notes are there.
+  - step: the note "Buy milk" is still there
+    bubble: Nothing gets lost
+    speech: >
+      Even the first one, however many I add.

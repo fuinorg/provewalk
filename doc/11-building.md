@@ -18,6 +18,9 @@ Requires JDK 25. The libraries run on Java 21 or later.
 
 ## Using it in a project
 
+[Getting started](getting-started.md) leads through this with an [example](../example/README.md) to copy. This section holds what
+your build needs.
+
 Until the first release there are only snapshots. Every push to `main` publishes one to the
 [snapshot repository of Maven Central](https://central.sonatype.com/repository/maven-snapshots/org/fuin/provewalk/),
 which has to be added to the project's `pom.xml` or to the `settings.xml`:
@@ -54,6 +57,10 @@ For `provewalk render`, it also needs [`provewalk-video`](../video/README.md).
 
 A project contributes its modules, readers, and surfaces through an implementation of `org.fuin.provewalk.core.Project`
 that is registered as a `ServiceLoader` service.
+
+For AI agents that work in such a project, copy the skills
+[provewalk-journeys](../.agents/skills/provewalk-journeys/SKILL.md) and
+[provewalk-runs](../.agents/skills/provewalk-runs/SKILL.md) into its folder for skills.
 
 ## Publishing
 

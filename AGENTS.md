@@ -68,4 +68,14 @@ Load the skill from `.agents/skills/` before you start, not after.
 - **Provewalk is written in Java wherever it is possible**, and runs on the Java runtime. Another language is a justified
   exception, whose reason stands in the README of that module.
 - **An outcome is read independently of the surface that acted.** See [the contract of a module](doc/03-modules.md).
+- **The documents in `doc/` also describe what is planned.** What exists is what the code does.
 - **What is planned stands in the issues on GitHub**, never as a TODO in the code. See [the roadmap](doc/08-roadmap.md).
+
+Besides the shared skills, there are three of Provewalk's own. The first two are also for projects that use Provewalk,
+which copy them unchanged.
+
+| Before you | Load |
+|---|---|
+| write or change a journey, a module or an explanation | `provewalk-journeys` |
+| start, resume or clean up a run, look into a stop, or make a video | `provewalk-runs` |
+| change a surface, the display, the runner or the video module | `provewalk-surfaces` |

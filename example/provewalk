@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs the provewalk command with the steps of this project. Build first: mvn package
+here=$(cd "$(dirname "$0")" && pwd)
+exec java -cp "$here/target/lib/*" org.fuin.provewalk.cli.Main "$@"

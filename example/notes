@@ -1,0 +1,15 @@
+#!/bin/sh
+# The software under test. It keeps notes in the file notes.txt of the current directory.
+case "${1:-}" in
+add)
+	echo "$2" >>notes.txt
+	echo "Noted: $2"
+	;;
+list)
+	cat notes.txt
+	;;
+*)
+	echo "Usage: notes add <text> | notes list" >&2
+	exit 2
+	;;
+esac

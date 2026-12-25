@@ -1,6 +1,11 @@
 # Documents
 
-What Provewalk is meant to become, chapter by chapter. The [main page](../README.md) says what works today.
+**You want to use Provewalk for your own software:** [Getting started](getting-started.md)
+
+**You want to see a complete small project:** [Example](../example/README.md)
+
+**You want to know how the tool works, or what it is meant to become:** read the chapters. They also describe plans; the
+[main page](../README.md) says what works today.
 
 | File | Content |
 |---|---|

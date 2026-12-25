@@ -10,15 +10,14 @@ import org.fuin.provewalk.display.VirtualDisplay;
  * @param bus Connects the programs of a session. The app must not reach the person's own session.
  * @param keyring Keeps secrets for apps. Without one, an app can stand still until its question for it times out.
  * @param busControl Asks whether the keyring is there.
- * @param python Reads what the app shows, with the package {@code gi} and its {@code Atspi}.
  * @param hand Moves the pointer and types.
  */
-record Programs(VirtualDisplay display, String bus, String keyring, String busControl, String python, String hand) {
+record Programs(VirtualDisplay display, String bus, String keyring, String busControl, String hand) {
 
     static final Programs INSTALLED = new Programs(VirtualDisplay.INSTALLED, "dbus-daemon", "gnome-keyring-daemon", "gdbus",
-            "python3", "xdotool");
+            "xdotool");
 
     List<String> names() {
-        return List.of(display.server(), display.windowManager(), display.recorder(), bus, keyring, busControl, python, hand);
+        return List.of(display.server(), display.windowManager(), display.recorder(), bus, keyring, busControl, hand);
     }
 }

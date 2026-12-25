@@ -53,6 +53,48 @@ class AppTest {
     }
 
     @Test
+    void waitsUntilAButtonCanBeUsed() throws Exception {
+        screen.looks.add(List.of(disabled("Start")));
+        screen.looks.add(List.of(disabled("Start")));
+        screen.looks.add(List.of(disabled("Start")));
+        screen.looks.add(List.of(button("Start", 10)));
+
+        app(Viewer.NOBODY).click("the button", Element.button("Start"), SOON);
+
+        assertThat(screen.looks).as("a click before would do nothing").hasSize(1);
+        assertThat(screen.done).as("it was clicked once").containsExactly("point 20,15", "click");
+    }
+
+    @Test
+    void saysThatAButtonStayedDisabled() {
+        screen.looks.add(List.of(disabled("Start")));
+
+        assertThatThrownBy(() -> app(Viewer.NOBODY).click("the button", Element.button("Start"), NEVER))
+                .as("otherwise one would look for a missing button").isInstanceOf(AppFailedException.class)
+                .hasMessageContaining("the button: shown, but could not be used within");
+        assertThat(screen.done).as("nothing was clicked").isEmpty();
+    }
+
+    @Test
+    void doesNotTakeAnUnreadableAppForAnEmptyOne() {
+        screen.unreadable = Integer.MAX_VALUE;
+
+        assertThatThrownBy(() -> app(Viewer.NOBODY).awaitGone("the check", Element.says("Wait"), NEVER))
+                .as("a frozen app would look as if the check had ended").isInstanceOf(AppFailedException.class)
+                .hasMessageContaining("does not answer");
+    }
+
+    @Test
+    void looksAgainWhenTheAppChangedMeanwhile() throws Exception {
+        screen.looks.add(List.of(button("Start", 10)));
+        screen.unreadable = 2;
+
+        app(Viewer.NOBODY).click("the button", Element.button("Start"), SOON);
+
+        assertThat(screen.done).as("the next look succeeded").containsExactly("point 20,15", "click");
+    }
+
+    @Test
     void replacesWhatIsInAField() throws Exception {
         screen.looks.add(List.of(field("Its name", "")));
 
@@ -90,7 +132,11 @@ class AppTest {
     }
 
     private static Element button(String label, int y) {
-        return new Element(Element.BUTTON, label, "", new Rectangle(10, y, 20, 10), Set.of());
+        return new Element(Element.BUTTON, label, "", new Rectangle(10, y, 20, 10), Set.of(Element.CLICKABLE));
+    }
+
+    private static Element disabled(String label) {
+        return new Element(Element.BUTTON, label, "", new Rectangle(10, 10, 20, 10), Set.of());
     }
 
     private static Element field(String label, String value) {
@@ -106,8 +152,15 @@ class AppTest {
 
         private boolean takesText = true;
 
+        /** How many looks fail first. */
+        private int unreadable;
+
         @Override
-        public List<Element> elements() {
+        public List<Element> elements() throws IOException {
+            if (unreadable > 0) {
+                unreadable--;
+                throw new AppUnreadableException("The app does not answer", new IOException());
+            }
             return looks.size() > 1 ? looks.remove(0) : looks.get(0);
         }
 

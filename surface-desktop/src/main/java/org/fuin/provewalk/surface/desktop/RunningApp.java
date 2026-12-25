@@ -1,27 +1,19 @@
 package org.fuin.provewalk.surface.desktop;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.Point;
-import java.awt.Rectangle;
 import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.lang.ProcessBuilder.Redirect;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
-import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -38,8 +30,6 @@ import org.jspecify.annotations.Nullable;
  */
 public final class RunningApp implements AppUi {
 
-    private static final String READER = "elements.py";
-
     private static final Duration ANSWER_LIMIT = Duration.ofSeconds(20);
 
     private static final Duration END_LIMIT = Duration.ofSeconds(10);
@@ -54,8 +44,6 @@ public final class RunningApp implements AppUi {
 
     private static final double POINTER_STEP_SECONDS = 0.016;
 
-    private static final ObjectMapper JSON = new ObjectMapper();
-
     private final Processes processes;
 
     private final Programs programs;
@@ -68,22 +56,19 @@ public final class RunningApp implements AppUi {
 
     private final Optional<Process> recorder;
 
-    private final Process reader;
-
-    private final BufferedReader answers;
+    private final ElementSource source;
 
     private Point pointer = new Point(0, 0);
 
     private RunningApp(Processes processes, Programs programs, String display, Path directory, Process process,
-            Optional<Process> recorder, Process reader) {
+            Optional<Process> recorder, ElementSource source) {
         this.processes = processes;
         this.programs = programs;
         this.display = display;
         this.log = directory.resolve("app.log");
         this.process = process;
         this.recorder = recorder;
-        this.reader = reader;
-        this.answers = new BufferedReader(new InputStreamReader(reader.getInputStream(), StandardCharsets.UTF_8));
+        this.source = source;
     }
 
     /** Programs that must be installed besides the app. */
@@ -95,23 +80,17 @@ public final class RunningApp implements AppUi {
      * Starts an app. It may not show anything yet.
      *
      * @param command The app with its arguments.
-     * @param places The library made from {@code atk-place.c}. Without it, a Flutter window stands still when it is asked
-     *        where something is.
      * @param directory Receives the keyring and logs. It is created if needed and stays for diagnosis.
      * @param timeline Records the processes, so that a run is not resumed while one of them is alive.
      * @param viewer Who watches.
      */
-    public static RunningApp start(List<String> command, Path places, Path directory, Timeline timeline, Viewer viewer)
+    public static RunningApp start(List<String> command, Path directory, Timeline timeline, Viewer viewer)
             throws IOException, InterruptedException {
-        return start(command, places, directory, timeline, viewer, Programs.INSTALLED);
+        return start(command, directory, timeline, viewer, Programs.INSTALLED, AccessibilityElements::open);
     }
 
-    static RunningApp start(List<String> command, Path places, Path directory, Timeline timeline, Viewer viewer,
-            Programs programs) throws IOException, InterruptedException {
-        // The loader only warns about a missing library, and the app would stand still later.
-        if (!Files.isRegularFile(places)) {
-            throw new IOException("There is no library " + places);
-        }
+    static RunningApp start(List<String> command, Path directory, Timeline timeline, Viewer viewer, Programs programs,
+            ElementSource.Opener opener) throws IOException, InterruptedException {
         Files.createDirectories(directory);
         final Processes processes = new Processes(timeline);
         try {
@@ -122,13 +101,10 @@ public final class RunningApp implements AppUi {
             startKeyring(programs, display, bus, processes, directory);
             final ProcessBuilder app = inSession(display, bus, command).redirectErrorStream(true)
                     .redirectOutput(directory.resolve("app.log").toFile());
-            app.environment().put("LD_PRELOAD", places.toAbsolutePath().toString());
             final Process process = app.start();
             processes.add(process);
-            final Process reader = inSession(display, bus, List.of(programs.python(), script(directory).toString(),
-                    Long.toString(process.pid()))).redirectError(directory.resolve("reader.log").toFile()).start();
-            processes.add(reader);
-            return new RunningApp(processes, programs, display, directory, process, recorder, reader);
+            return new RunningApp(processes, programs, display, directory, process, recorder,
+                    opener.open(bus, process.toHandle()));
         } catch (IOException | InterruptedException | RuntimeException ex) {
             processes.close();
             throw ex;
@@ -138,7 +114,9 @@ public final class RunningApp implements AppUi {
     /** @return Its address. */
     private static String startBus(Programs programs, String display, Processes processes, Path directory)
             throws IOException, InterruptedException {
-        final ProcessBuilder builder = new ProcessBuilder(programs.bus(), "--session", "--nofork", "--print-address")
+        final ProcessBuilder builder = new ProcessBuilder(programs.bus(), "--session", "--nofork", "--print-address",
+                // Java connects only to a socket with a path, and an older bus would choose one without.
+                "--address=unix:dir=" + System.getProperty("java.io.tmpdir"))
                 .redirectError(directory.resolve("bus.log").toFile());
         VirtualDisplay.useOnly(display, builder);
         builder.environment().remove("DBUS_SESSION_BUS_ADDRESS");
@@ -175,35 +153,10 @@ public final class RunningApp implements AppUi {
         return builder;
     }
 
-    private static Path script(Path directory) throws IOException {
-        final Path script = directory.resolve(READER);
-        try (InputStream in = Objects.requireNonNull(RunningApp.class.getResourceAsStream(READER), READER)) {
-            Files.copy(in, script, StandardCopyOption.REPLACE_EXISTING);
-        }
-        return script;
-    }
-
     @Override
     public List<Element> elements() throws IOException, AppFailedException, InterruptedException {
         requireAlive();
-        final OutputStream questions = reader.getOutputStream();
-        questions.write('\n');
-        questions.flush();
-        final JsonNode answer = JSON.readTree(line(answers, READER));
-        // Something disappeared while it was read. The next look sees what took its place.
-        if (answer.has("error")) {
-            return List.of();
-        }
-        final List<Element> elements = new ArrayList<>();
-        for (final JsonNode element : answer.required("elements")) {
-            final JsonNode bounds = element.required("bounds");
-            final Set<String> states = new TreeSet<>();
-            element.required("states").forEach(state -> states.add(state.asText()));
-            elements.add(new Element(element.required("role").asText(), element.required("label").asText(),
-                    element.required("value").asText(), new Rectangle(bounds.get(0).asInt(), bounds.get(1).asInt(),
-                    bounds.get(2).asInt(), bounds.get(3).asInt()), states));
-        }
-        return elements;
+        return source.elements();
     }
 
     /** For a viewer, the pointer moves like the one of a person: fast at first, and slower near its goal. */
@@ -245,6 +198,7 @@ public final class RunningApp implements AppUi {
     @Override
     public void close() throws IOException, InterruptedException {
         try {
+            source.close();
             // It ends the file properly only if it is asked to, and while there is still a screen.
             if (recorder.isPresent()) {
                 recorder.get().destroy();

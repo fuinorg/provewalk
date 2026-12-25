@@ -14,6 +14,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import org.fuin.provewalk.core.Timeline;
 import org.fuin.provewalk.display.Viewer;
 import org.jspecify.annotations.Nullable;
@@ -87,24 +88,29 @@ public final class App implements AutoCloseable {
      */
     public Element await(String what, Predicate<Element> wanted, Duration limit)
             throws IOException, AppFailedException, InterruptedException {
-        return look(what, limit, elements -> only(elements, wanted));
+        return look(() -> what + ": not seen", limit, elements -> only(elements, wanted));
     }
 
     /** Waits until the app shows no such element. */
     public void awaitGone(String what, Predicate<Element> unwanted, Duration limit)
             throws IOException, AppFailedException, InterruptedException {
-        look(what + " is gone", limit, elements -> elements.stream().noneMatch(unwanted) ? Boolean.TRUE : null);
+        look(() -> what + " is gone: not seen", limit, elements -> elements.stream().noneMatch(unwanted) ? Boolean.TRUE : null);
     }
 
-    /** Clicks the only such element as soon as it stands still. Whether that had an effect, the caller must check. */
+    /**
+     * Clicks the only such element as soon as it stands still and, for a button, can be used. Whether the click had an
+     * effect, the caller must check.
+     */
     public void click(String what, Predicate<Element> wanted, Duration limit)
             throws IOException, AppFailedException, InterruptedException {
-        final @Nullable Rectangle[] before = new Rectangle[1];
-        final Element found = look(what + " stands still", limit, elements -> {
+        final @Nullable Element[] before = new Element[1];
+        final Element found = look(() -> disabled(before[0]) ? what + ": shown, but could not be used"
+                : what + " stands still: not seen", limit, elements -> {
             final @Nullable Element element = only(elements, wanted);
-            final boolean still = element != null && element.bounds().equals(before[0]);
-            before[0] = element == null ? null : element.bounds();
-            return still ? element : null;
+            final @Nullable Element last = before[0];
+            before[0] = element;
+            return element != null && last != null && element.bounds().equals(last.bounds()) && element.usable()
+                    ? element : null;
         });
         final Point point = found.center();
         final Rectangle bounds = found.bounds();
@@ -157,21 +163,32 @@ public final class App implements AutoCloseable {
         ui.close();
     }
 
+    private static boolean disabled(@Nullable Element element) {
+        return element != null && !element.usable();
+    }
+
     private static @Nullable Element only(List<Element> elements, Predicate<Element> wanted) {
         final List<Element> found = elements.stream().filter(wanted).toList();
         return found.size() == 1 ? found.get(0) : null;
     }
 
-    private <T> T look(String what, Duration limit, Function<List<Element>, @Nullable T> answer)
+    private <T> T look(Supplier<String> stopped, Duration limit, Function<List<Element>, @Nullable T> answer)
             throws IOException, AppFailedException, InterruptedException {
         final long end = System.nanoTime() + limit.toNanos();
         while (true) {
-            final @Nullable T found = answer.apply(ui.elements());
-            if (found != null) {
-                return found;
+            @Nullable AppUnreadableException unreadable = null;
+            try {
+                final @Nullable T found = answer.apply(ui.elements());
+                if (found != null) {
+                    return found;
+                }
+            } catch (AppUnreadableException ex) {
+                // Nothing is known about this moment, not even that something is gone.
+                unreadable = ex;
             }
             if (System.nanoTime() > end) {
-                throw failure(what + ": not seen within " + limit.toSeconds() + " s");
+                throw failure(stopped.get() + " within " + limit.toSeconds() + " s"
+                        + (unreadable == null ? "" : ". " + unreadable.getMessage()));
             }
             Thread.sleep(atRest.toMillis());
         }

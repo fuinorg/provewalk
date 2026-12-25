@@ -13,7 +13,7 @@ import java.util.function.Predicate;
  * @param label What it says. An app often joins several texts, one per line.
  * @param value What was typed into it, or empty.
  * @param bounds Where it is on the screen. It can be scrolled out of sight.
- * @param states Such as {@code checked} or {@code selected}. Flutter does not say here whether a button is disabled.
+ * @param states Such as {@code checked}, {@code selected}, or {@link #CLICKABLE}.
  */
 public record Element(String role, String label, String value, Rectangle bounds, Set<String> states) {
 
@@ -22,6 +22,14 @@ public record Element(String role, String label, String value, Rectangle bounds,
 
     /** A field for text. */
     public static final String FIELD = "text";
+
+    /** The state of something that takes a click now. A disabled button does not have it. */
+    public static final String CLICKABLE = "clickable";
+
+    /** Whether a person can click it now. Only a button says so reliably, and everything else counts as usable. */
+    public boolean usable() {
+        return !role.equals(BUTTON) || states.contains(CLICKABLE);
+    }
 
     /** The lines of the label. */
     public List<String> lines() {

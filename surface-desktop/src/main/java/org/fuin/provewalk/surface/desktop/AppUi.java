@@ -11,7 +11,11 @@ import java.util.List;
  */
 public interface AppUi extends AutoCloseable {
 
-    /** Everything the app shows, or nothing while it is still starting. */
+    /**
+     * Everything the app shows, or nothing while it is still starting.
+     *
+     * @throws AppUnreadableException It could not be read completely, and another look can succeed.
+     */
     List<Element> elements() throws IOException, AppFailedException, InterruptedException;
 
     /** Moves the pointer to a place on the screen. */

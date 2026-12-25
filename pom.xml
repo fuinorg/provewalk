@@ -49,6 +49,8 @@
 
         <org-fuin-bom.version>1.0.2</org-fuin-bom.version>
 
+        <dbus-java.version>5.2.2</dbus-java.version>
+
         <gherkin.version>43.1.2</gherkin.version>
 
         <!-- The same version as jackson-databind in the fuin.org BOM -->
@@ -83,6 +85,19 @@
                 <groupId>com.fasterxml.jackson.dataformat</groupId>
                 <artifactId>jackson-dataformat-yaml</artifactId>
                 <version>${jackson-yaml.version}</version>
+            </dependency>
+
+            <!-- Not in the fuin.org BOM. -->
+            <dependency>
+                <groupId>com.github.hypfvieh</groupId>
+                <artifactId>dbus-java-core</artifactId>
+                <version>${dbus-java.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.github.hypfvieh</groupId>
+                <artifactId>dbus-java-transport-native-unixsocket</artifactId>
+                <version>${dbus-java.version}</version>
             </dependency>
 
             <!-- Reactor modules -->

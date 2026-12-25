@@ -16,7 +16,6 @@ import java.util.Set;
 import org.fuin.provewalk.core.Timeline;
 import org.fuin.provewalk.display.Viewer;
 import org.fuin.provewalk.display.VirtualDisplay;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -26,7 +25,7 @@ class RunningAppTest {
     @TempDir
     private Path directory;
 
-    private Path places;
+    private boolean closed;
 
     private final List<ProcessHandle> processes = new ArrayList<>();
 
@@ -42,26 +41,21 @@ class RunningAppTest {
         }
     };
 
-    @BeforeEach
-    void library() throws IOException {
-        // An empty preload is refused by the loader with a warning only.
-        places = Files.createFile(directory.resolve("places.so"));
-    }
-
     @Test
     void readsTheAppInASessionOfItsOwnAndLeavesNoProcessBehind() throws Exception {
         try (RunningApp app = start("env > '" + directory + "/environment'; exec sleep 300", Viewer.NOBODY)) {
-            assertThat(app.elements()).as("what the reader answers").containsExactly(new Element("button", "Start", "",
+            assertThat(app.elements()).as("what the source answers").containsExactly(new Element("button", "Start", "",
                     new Rectangle(1, 2, 3, 4), Set.of("focused")));
             app.pointAt(new Point(5, 6));
             app.type("a secret");
         }
 
+        assertThat(closed).as("the connection to the bus is gone too").isTrue();
         assertThat(directory.resolve("environment")).as("neither the person's screen nor their session").content()
                 .contains("DISPLAY=:7\n", "DBUS_SESSION_BUS_ADDRESS=unix:own\n").doesNotContain("WAYLAND_DISPLAY");
         assertThat(directory.resolve("hand")).as("typed text stays out of the list of processes").content()
                 .contains("mousemove 5 6").contains("type --delay 40 --file -").doesNotContain("secret");
-        assertThat(processes).as("screen, window manager, bus, keyring, app, and reader").hasSize(6)
+        assertThat(processes).as("screen, window manager, bus, keyring, and app").hasSize(5)
                 .noneMatch(ProcessHandle::isAlive);
     }
 
@@ -72,7 +66,7 @@ class RunningAppTest {
         start("exec sleep 300", Viewer.of(System.out, file, Duration.ZERO, Duration.ZERO)).close();
 
         assertThat(file).as("the recorder was asked to end").content().isEqualTo("recorded\n");
-        assertThat(processes).as("the recorder is one of them").hasSize(7).noneMatch(ProcessHandle::isAlive);
+        assertThat(processes).as("the recorder is one of them").hasSize(6).noneMatch(ProcessHandle::isAlive);
     }
 
     @Test
@@ -85,15 +79,6 @@ class RunningAppTest {
         }
     }
 
-    @Test
-    void refusesToStartWithoutTheLibrary() throws Exception {
-        Files.delete(places);
-
-        assertThatThrownBy(() -> start("exec sleep 300", Viewer.NOBODY)).as("the app would stand still")
-                .isInstanceOf(IOException.class).hasMessageContaining("places.so");
-        assertThat(processes).as("nothing was started").isEmpty();
-    }
-
     private RunningApp start(String app, Viewer viewer) throws Exception {
         // The last argument of the recorder is its file.
         final String recorder = script("recorder", """
@@ -104,13 +89,24 @@ class RunningAppTest {
         final Programs programs = new Programs(
                 new VirtualDisplay(script("screen", "echo 7\nexec sleep 300"), script("windows", "exec sleep 300"), recorder),
                 script("bus", "echo unix:own\nexec sleep 300"), script("keyring", "cat > /dev/null\nexec sleep 300"),
-                script("bus-control", "exit 0"), script("python", """
-                        while read -r question; do
-                          echo '{"elements": [{"role": "button", "label": "Start", "value": "", "bounds": [1, 2, 3, 4], \
-                        "states": ["focused"]}]}'
-                        done"""),
-                script("hand", "echo \"$@\" >> '" + directory + "/hand'; cat > /dev/null"));
-        return RunningApp.start(List.of(script("app", app)), places, directory.resolve("session"), timeline, viewer, programs);
+                script("bus-control", "exit 0"), script("hand", "echo \"$@\" >> '" + directory + "/hand'; cat > /dev/null"));
+        return RunningApp.start(List.of(script("app", app)), directory.resolve("session"), timeline, viewer, programs, this::open);
+    }
+
+    private ElementSource open(String bus, ProcessHandle app) {
+        assertThat(bus).as("the session of the app").isEqualTo("unix:own");
+        assertThat(processes).as("the app has been started").contains(app);
+        return new ElementSource() {
+            @Override
+            public List<Element> elements() {
+                return List.of(new Element("button", "Start", "", new Rectangle(1, 2, 3, 4), Set.of("focused")));
+            }
+
+            @Override
+            public void close() {
+                closed = true;
+            }
+        };
     }
 
     private String script(String name, String content) throws IOException {

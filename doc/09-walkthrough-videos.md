@@ -28,7 +28,7 @@ Recording and rendering are separate. A changed bubble or pointer style only nee
 
 **For a terminal, this order is simpler.** Its recording contains what was written and when, not pictures. Rendering draws
 the pictures, holds one until its speech has ended, and shortens waiting. So one recording serves all languages, and a
-changed explanation needs no new run. [`video`](../video/README.md) is the first version of it.
+changed explanation needs no new run. `provewalk render` works this way, and the module [`video`](../video/README.md) says how to use it.
 
 ## 3. Explanations
 
@@ -67,6 +67,7 @@ steps:
 - **Pronunciation:** `pronunciation.<language>.yaml` beside the explanations names words that the voice gets in another
   spelling, such as `utils4j: "Utils for Jay"`. It covers product names and technical terms. Bubbles and subtitles keep
   the original.
+- **Voice:** `voice.<language>.yaml` beside the explanations names the provider and the voice.
 
 Steps that only prepare the environment can be hidden. They run before the recording starts.
 

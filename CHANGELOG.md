@@ -10,3 +10,4 @@ Release notes for Provewalk.
 - IntelliJ surface: starts an IDE with the plugins under test and works with it. A presentation records its screen for a video
 - Desktop surface, first for Flutter apps on Linux: works with the app as it is shipped
 - CLI surface, and the `provewalk` command with `check`, `run`, `present`, `resume`, and `clean`
+- Video: `provewalk render` makes narrated videos from a recorded run

@@ -15,7 +15,7 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Checks the files that explain a journey to a viewer, one per language, such as {@code install.explain.en.yaml} beside
+ * Reads and checks the files that explain a journey to a viewer, one per language, such as {@code install.explain.en.yaml} beside
  * {@code install.feature}. They repeat the sentences of the journey in the same order, so that a changed sentence makes
  * somebody look at its explanation.
  */
@@ -89,6 +89,40 @@ public final class Explanations {
             throw new InvalidExplanationException(problems);
         }
         return List.copyOf(languages);
+    }
+
+    /**
+     * Reads the explanation of a journey in one of the languages that {@link #check} has found.
+     *
+     * @throws InvalidExplanationException It does not fit the journey, or it hides a step, which no video supports yet.
+     */
+    public static Explanation read(Journey journey, String language) throws IOException, InvalidExplanationException {
+        final Path file = journey.file().toAbsolutePath()
+                .resolveSibling(journey.id() + ".explain." + language + ".yaml");
+        final String name = String.valueOf(file.getFileName());
+        final List<String> problems = problems(name, file, journey);
+        if (!problems.isEmpty()) {
+            throw new InvalidExplanationException(problems);
+        }
+        final Content content = YAML.readValue(Files.readString(file), Content.class);
+        final List<Explained> steps = content.steps() == null ? List.of() : content.steps();
+        final List<Explanation.Part> parts = new ArrayList<>();
+        for (int i = 0; i < steps.size(); i++) {
+            final Explained step = steps.get(i);
+            if (step.hidden()) {
+                throw new InvalidExplanationException(List.of(name + ", step " + (i + 1) + ": a video cannot hide a step yet"));
+            }
+            if (step.before() != null) {
+                parts.add(new Explanation.Part(i + 1, true, text(step.before().bubble()), text(step.before().speech()), 1));
+            }
+            parts.add(new Explanation.Part(i + 1, false, text(step.bubble()), text(step.speech()),
+                    step.typing() == null ? 1 : step.typing()));
+        }
+        return new Explanation(text(content.title()), steps.size(), parts);
+    }
+
+    private static String text(@Nullable String text) {
+        return text == null ? "" : text.strip();
     }
 
     private static List<Path> files(Path journey) throws IOException {

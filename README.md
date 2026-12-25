@@ -19,7 +19,7 @@ What makes it special is the combination:
 
 **Status:** early development. The `provewalk` command validates, runs, and resumes journeys on one machine through the
 `cli`, `ide` and `desktop` surfaces, writes checkpoints and timelines, and removes what a run created. `provewalk present` plays a
-journey for a viewer by typing its commands into the terminal, and separate [scripts](video/README.md) turn a recording
+journey for a viewer by typing its commands into the terminal, and `provewalk render` turns a [recording](video/README.md)
 of it into a narrated video. Resuming a journey in the IDE has only been tested with a stand-in for the IDE so far. The
 [documents](doc/README.md) describe the target. [Chapter 07](doc/07-architecture.md) states which building blocks have
 been tried in prototypes.

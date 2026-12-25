@@ -13,6 +13,7 @@ Requires JDK 25. The libraries run on Java 21 or later.
 | [display](../display) | `org.fuin.provewalk:provewalk-display` | A virtual screen for programs with windows, and its recording |
 | [surface-intellij](../surface-intellij) | `org.fuin.provewalk:provewalk-surface-intellij` | Works with an IntelliJ-based IDE and records it in the timeline |
 | [surface-desktop](../surface-desktop) | `org.fuin.provewalk:provewalk-surface-desktop` | Works with a desktop app, first those built with Flutter, and records it in the timeline |
+| [video](../video) | `org.fuin.provewalk:provewalk-video` | Makes narrated videos from recorded runs |
 | [cli](../cli) | `org.fuin.provewalk:provewalk-cli` | The `provewalk` command |
 
 ## Using it in a project
@@ -48,6 +49,8 @@ A project needs the command, and the surfaces its journeys use:
     <version>0.1.0-SNAPSHOT</version>
 </dependency>
 ```
+
+For `provewalk render`, it also needs [`provewalk-video`](../video/README.md).
 
 A project contributes its modules, readers, and surfaces through an implementation of `org.fuin.provewalk.core.Project`
 that is registered as a `ServiceLoader` service.

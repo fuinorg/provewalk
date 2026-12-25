@@ -8,6 +8,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.fuin.provewalk.core.Bindings;
@@ -21,6 +22,8 @@ import org.fuin.provewalk.core.Project;
 import org.fuin.provewalk.core.RecordingMark;
 import org.fuin.provewalk.core.RunListener;
 import org.fuin.provewalk.core.Step;
+import org.fuin.provewalk.core.VideoMaker;
+import org.fuin.provewalk.core.VideoRefusedException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -78,6 +81,8 @@ class MainTest {
     private Path directory;
 
     private final ByteArrayOutputStream output = new ByteArrayOutputStream();
+
+    private List<VideoMaker> videoMakers = List.of();
 
     @Test
     void checkDoesNotRun() throws Exception {
@@ -144,6 +149,36 @@ class MainTest {
     }
 
     @Test
+    void rendersARunAlsoWithTheJourneyOfThisComputer() throws Exception {
+        final String journey = journey("the answer is 42");
+        assertThat(execute("run", journey)).as("the run that is rendered").isEqualTo(Main.OK);
+        final String run;
+        try (var runs = Files.list(directory.resolve("runs"))) {
+            run = runs.findFirst().orElseThrow().getFileName().toString();
+        }
+        assertThat(execute("render", run)).as("without the module that makes videos").isEqualTo(Main.REFUSED);
+
+        final List<String> made = new ArrayList<>();
+        videoMakers = List.of((found, files, progress) -> {
+            made.add(files.run() + " " + found.file());
+            return List.of();
+        });
+        assertThat(execute("render", run)).as("a run of this computer").isEqualTo(Main.OK);
+        final Path moved = Files.move(Path.of(journey), Files.createDirectory(directory.resolve("moved")).resolve("journey.feature"));
+        assertThat(execute("render", run)).as("the journey is no longer where it was").isEqualTo(Main.REFUSED);
+        assertThat(execute("render", run, moved.toString())).as("with the journey as it lies here").isEqualTo(Main.OK);
+        final Path other = Files.copy(moved, moved.resolveSibling("other.feature"));
+        assertThat(execute("render", run, other.toString())).as("with another journey").isEqualTo(Main.REFUSED);
+        assertThat(made).as("what was rendered").containsExactly(run + " " + journey, run + " " + moved);
+
+        videoMakers = List.of((found, files, progress) -> {
+            throw new VideoRefusedException("no recording");
+        });
+        assertThat(execute("render", run, moved.toString())).as("a refused video").isEqualTo(Main.REFUSED);
+        assertThat(output.toString(StandardCharsets.UTF_8)).as("the reason").contains("no recording", "is a run of journey, not of other");
+    }
+
+    @Test
     void refusesARunThatDoesNotExist() throws Exception {
         assertThat(execute("resume", "missing")).as("a name without a run").isEqualTo(Main.REFUSED);
         assertThat(execute("clean", "../runs")).as("a path to somewhere else").isEqualTo(Main.REFUSED);
@@ -159,7 +194,7 @@ class MainTest {
                 .isEqualTo(Main.REFUSED);
         assertThat(execute("jump", "x")).as("an unknown subcommand").isEqualTo(Main.REFUSED);
         assertThat(execute()).as("no subcommand").isEqualTo(Main.REFUSED);
-        assertThat(new Main(new PrintStream(output), directory, List.of()).execute("run", "x")).as("a class path without a project")
+        assertThat(new Main(new PrintStream(output), directory, List.of(), List.of()).execute("run", "x")).as("a class path without a project")
                 .isEqualTo(Main.REFUSED);
         assertThat(directory.resolve("runs")).as("none of these acted").doesNotExist();
     }
@@ -175,6 +210,6 @@ class MainTest {
 
     private Main main(Project project) {
         return new Main(new PrintStream(output, true, StandardCharsets.UTF_8), directory.resolve("runs"),
-                List.of(project));
+                List.of(project), videoMakers);
     }
 }

@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.ServiceLoader;
 import org.fuin.provewalk.core.Bindings;
+import org.fuin.provewalk.core.Checkpoint;
 import org.fuin.provewalk.core.Explanations;
 import org.fuin.provewalk.core.InvalidExplanationException;
 import org.fuin.provewalk.core.InvalidJourneyException;
@@ -21,6 +22,8 @@ import org.fuin.provewalk.core.RunRefusedException;
 import org.fuin.provewalk.core.RunResult;
 import org.fuin.provewalk.core.RunStatus;
 import org.fuin.provewalk.core.Runner;
+import org.fuin.provewalk.core.VideoMaker;
+import org.fuin.provewalk.core.VideoRefusedException;
 
 /** Entry point of the {@code provewalk} command. */
 public final class Main {
@@ -40,9 +43,11 @@ public final class Main {
                    provewalk present <journey> Run it for a viewer, visibly in this terminal
                    provewalk resume <run>      Continue a stopped run where it ended
                    provewalk clean <run>       Remove everything a run created
+                   provewalk render <run> [<journey>]
+                                               Make the videos of a recorded run
 
             <journey> is a feature file, and <run> is the name of a run. Runs are saved below "runs" in the current
-            directory.
+            directory. A run of another computer is rendered with the journey as it lies here.
             """;
 
     private final PrintStream out;
@@ -51,21 +56,28 @@ public final class Main {
 
     private final List<Project> projects;
 
-    Main(PrintStream out, Path runs, List<Project> projects) {
+    private final List<VideoMaker> videoMakers;
+
+    Main(PrintStream out, Path runs, List<Project> projects, List<VideoMaker> videoMakers) {
         this.out = out;
         this.runs = runs;
         this.projects = projects;
+        this.videoMakers = videoMakers;
     }
 
     /** Runs the command and ends the process with its exit code. */
     public static void main(String[] args) throws IOException {
-        final List<Project> projects =
-                ServiceLoader.load(Project.class).stream().map(ServiceLoader.Provider::get).toList();
-        System.exit(new Main(System.out, Path.of("runs"), projects).execute(args));
+        System.exit(new Main(System.out, Path.of("runs"), load(Project.class), load(VideoMaker.class)).execute(args));
+    }
+
+    private static <T> List<T> load(Class<T> service) {
+        return ServiceLoader.load(service).stream().map(ServiceLoader.Provider::get).toList();
     }
 
     int execute(String... args) throws IOException {
-        if (args.length != 2 || !List.of("check", "run", "present", "resume", "clean").contains(args[0])) {
+        final boolean rendered = args.length == 3 && args[0].equals("render");
+        if (!rendered && (args.length != 2
+                || !List.of("check", "run", "present", "resume", "clean", "render").contains(args[0]))) {
             out.print(USAGE);
             return REFUSED;
         }
@@ -78,6 +90,7 @@ public final class Main {
             case "resume" -> resume(project, args[1]);
             case "clean" -> clean(project, args[1]);
             case "present" -> present(project, Path.of(args[1]));
+            case "render" -> render(project, args[1], args.length == 3 ? Optional.of(Path.of(args[2])) : Optional.empty());
             case "check" -> check(project, Path.of(args[1]));
             default -> run(project, Path.of(args[1]));
         };
@@ -191,6 +204,42 @@ public final class Main {
         }
         out.println("Nothing of " + run + " is left");
         return OK;
+    }
+
+    /** @param here The journey, if it does not lie where it was when it ran. */
+    private int render(Project project, String run, Optional<Path> here) throws IOException {
+        final Optional<RunFiles> files = find(run);
+        if (files.isEmpty()) {
+            return REFUSED;
+        }
+        if (videoMakers.size() != 1) {
+            out.println("Expected exactly one maker of videos on the class path, such as the module provewalk-video, but found "
+                    + videoMakers.size());
+            return REFUSED;
+        }
+        final Checkpoint checkpoint = files.get().readCheckpoint();
+        final Optional<Journey> journey = read(project, project.bindings(), here.orElse(Path.of(checkpoint.file())));
+        if (journey.isEmpty()) {
+            return REFUSED;
+        }
+        if (!journey.get().id().equals(checkpoint.journey())) {
+            out.println(run + " is a run of " + checkpoint.journey() + ", not of " + journey.get().id());
+            return REFUSED;
+        }
+        try {
+            videoMakers.get(0).make(journey.get(), files.get(), out::println);
+            return OK;
+        } catch (VideoRefusedException ex) {
+            out.println(ex.getMessage());
+            return REFUSED;
+        } catch (IOException ex) {
+            out.println("The video could not be made: " + ex.getMessage());
+            return STOPPED;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            out.println("Interrupted before the video was made");
+            return STOPPED;
+        }
     }
 
     /** Finds a run by its name, which is never a path to somewhere else. */

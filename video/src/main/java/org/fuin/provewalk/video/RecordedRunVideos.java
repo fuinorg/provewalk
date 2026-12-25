@@ -1,0 +1,223 @@
+package org.fuin.provewalk.video;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.ServiceLoader;
+import java.util.function.Consumer;
+import javax.imageio.ImageIO;
+import org.fuin.provewalk.core.Checkpoint;
+import org.fuin.provewalk.core.Explanation;
+import org.fuin.provewalk.core.Explanations;
+import org.fuin.provewalk.core.InvalidExplanationException;
+import org.fuin.provewalk.core.Journey;
+import org.fuin.provewalk.core.RunFiles;
+import org.fuin.provewalk.core.RunStatus;
+import org.fuin.provewalk.core.VideoMaker;
+import org.fuin.provewalk.core.VideoRefusedException;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Makes videos from the recording that lies in the directory of a run: {@code recording.out} and {@code recording.timing} of
+ * the terminal, and {@code recording.mkv} if the journey also shows another screen.
+ */
+public final class RecordedRunVideos implements VideoMaker {
+
+    static final String RECORDING = "recording";
+
+    /** What a video says in its language. */
+    private record Words(String voice, String skipped) {
+    }
+
+    private static final Map<String, Words> WORDS =
+            Map.of("en", new Words("The voice is AI-generated", "Skipping ahead"),
+                    "de", new Words("Die Stimme ist KI-generiert", "Vorgespult"));
+
+    /** For every other language: nothing to read, and the note in the metadata in English. */
+    private static final Words OTHERS = new Words("The voice is AI-generated", "");
+
+    /** Seconds in which an explanation appears. */
+    private static final double APPEARS = 0.4;
+
+    private final List<SpeechProvider> providers;
+
+    /** Created by the {@link ServiceLoader}. */
+    public RecordedRunVideos() {
+        this(ServiceLoader.load(SpeechProvider.class).stream().map(ServiceLoader.Provider::get).toList());
+    }
+
+    RecordedRunVideos(List<SpeechProvider> providers) {
+        this.providers = List.copyOf(providers);
+    }
+
+    @Override
+    public List<Path> make(Journey journey, RunFiles run, Consumer<String> progress)
+            throws IOException, InterruptedException, VideoRefusedException {
+        final Checkpoint checkpoint = run.readCheckpoint();
+        // A run that has passed may be cleaned up already, but so may one that has stopped.
+        final boolean cleaned = checkpoint.status() == RunStatus.CLEANED && checkpoint.stopped() == null
+                && checkpoint.current() == null;
+        if (checkpoint.status() != RunStatus.PASSED && !cleaned) {
+            throw new VideoRefusedException("Run " + run.run() + " has not passed, so there is nothing to show");
+        }
+        final Path out = recorded(run, ".out");
+        final Path timing = recorded(run, ".timing");
+        final Path explanations = Objects.requireNonNull(journey.file().toAbsolutePath().getParent(), "A file has a directory");
+        final List<Path> videos = new ArrayList<>();
+        try {
+            final List<String> languages = Explanations.check(journey);
+            if (languages.isEmpty()) {
+                throw new VideoRefusedException(journey.id() + " has no explanations");
+            }
+            for (final String language : languages) {
+                final Explanation explanation = Explanations.read(journey, language);
+                // Planning changes the recording, so every language reads it anew. It is checked before speech is paid for.
+                final RecordedJourney recorded = RecordedJourney.of(Recording.read(out, timing));
+                if (recorded.steps().size() != explanation.steps()) {
+                    throw new VideoRefusedException("The recording has " + recorded.steps().size() + " steps, but "
+                            + explanation.steps() + " are explained");
+                }
+                final Narrator narrator = Narrator.of(explanations, language, providers,
+                        run.directory().toAbsolutePath().resolveSibling("speech"));
+                final List<Path> speeches = new ArrayList<>();
+                for (final Explanation.Part part : explanation.parts()) {
+                    speeches.add(narrator.speak(part.speech()));
+                }
+                final Path video = run.directory().resolve(journey.id() + "." + language + ".mp4");
+                make(run, language, explanation, speeches, recorded, video);
+                progress.accept("video   " + video);
+                videos.add(video);
+            }
+        } catch (InvalidExplanationException ex) {
+            throw new VideoRefusedException(String.valueOf(ex.getMessage()));
+        }
+        return videos;
+    }
+
+    private static void make(RunFiles run, String language, Explanation explanation, List<Path> speeches,
+            RecordedJourney recorded, Path video) throws IOException, InterruptedException, VideoRefusedException {
+        final List<Explanation.Part> parts = explanation.parts();
+        final List<Double> seconds = new ArrayList<>();
+        final List<Plan.Scene> scenes = new ArrayList<>();
+        for (int i = 0; i < parts.size(); i++) {
+            final Explanation.Part part = parts.get(i);
+            seconds.add(Media.length(speeches.get(i)));
+            // Nothing is written while the picture before a step is explained.
+            scenes.add(new Plan.Scene(part.before() ? List.of() : recorded.steps().get(part.step() - 1), seconds.get(i),
+                    part.typing()));
+        }
+        final Plan plan = Plan.of(recorded.before(), scenes);
+        final Words words = WORDS.getOrDefault(language, OTHERS);
+        final String name = String.valueOf(video.getFileName()).replaceFirst("\\.mp4$", "");
+        final Path subtitles = Files.writeString(video.resolveSibling(name + ".srt"),
+                Subtitles.of(parts, plan.starts(), seconds));
+        final Path chapters = Files.createTempFile("provewalk", ".chapters");
+        final Path pictures = Files.createDirectories(run.directory().resolve("pictures"));
+        try {
+            Files.writeString(chapters, Subtitles.chapters(explanation.title(), words.voice(), parts, plan));
+            final List<Double> heard = plan.starts().stream().map(start -> start + Plan.BEFORE_SPEECH).toList();
+            try (OtherScreen other = otherScreen(run, recorded, plan);
+                    Encoder encoder = new Encoder(video, subtitles, chapters, speeches, heard, plan.length(), language)) {
+                draw(explanation, plan, words.skipped(), other, encoder, step -> pictures.resolve(
+                        String.format(Locale.ROOT, "%s-%02d.png", name, step)));
+                encoder.finish();
+            }
+        } finally {
+            Files.deleteIfExists(chapters);
+        }
+    }
+
+    /** Names the file that shows the end of an explanation. */
+    private interface PictureNames {
+
+        Path of(int number);
+    }
+
+    private static void draw(Explanation explanation, Plan plan, String skipping, @Nullable OtherScreen other,
+            Encoder encoder, PictureNames names) throws IOException, VideoRefusedException {
+        final Pictures pictures = new Pictures(explanation.title());
+        final List<Explanation.Part> parts = explanation.parts();
+        final long count = Math.round(plan.length() * Encoder.PICTURES_PER_SECOND);
+        int written = 0;
+        int part = -1;
+        List<Object> shown = List.of();
+        for (long i = 0; i < count; i++) {
+            final double now = (double) i / Encoder.PICTURES_PER_SECOND;
+            boolean fresh = false;
+            while (written < plan.written().size() && plan.written().get(written).at() <= now) {
+                pictures.terminal.write(plan.written().get(written).data());
+                written++;
+                fresh = true;
+            }
+            while (part + 1 < parts.size() && plan.starts().get(part + 1) <= now) {
+                part++;
+            }
+            final String skipped = plan.skipped().stream().filter(each -> each.begin() <= now && now < each.end()).findFirst()
+                    .map(each -> String.format(Locale.ROOT, "▶▶  %s  %.0f×", skipping, each.times())).orElse(null);
+            final Pictures.Told told = part < 0 ? new Pictures.Told(null, 0, "", skipped)
+                    : new Pictures.Told(parts.get(part).bubble(),
+                            (float) Math.min(1, (now - plan.starts().get(part)) / APPEARS),
+                            parts.get(part).step() + " / " + explanation.steps(), skipped);
+            final Plan.Shown screen = screenAt(plan, now);
+            final List<Pictures.Ring> rings = plan.clicks().stream()
+                    .filter(click -> click.at() <= now && now - click.at() < Pictures.CLICK_SECONDS)
+                    .map(click -> new Pictures.Ring((now - click.at()) / Pictures.CLICK_SECONDS, click.point().x, click.point().y))
+                    .toList();
+            final List<Object> next = List.of(told, screen == null, rings);
+            if (screen != null && other != null) {
+                final double passed = screen.end() > screen.begin()
+                        ? Math.min(1, (now - screen.begin()) / (screen.end() - screen.begin())) : 1;
+                if (other.show(screen.from() + passed * (screen.to() - screen.from())) || !next.equals(shown)) {
+                    pictures.drawOther(other.picture, rings, told);
+                    encoder.turnTo(pictures.picture);
+                }
+            } else if (fresh || !next.equals(shown)) {
+                pictures.drawTerminal(told);
+                encoder.turnTo(pictures.picture);
+            }
+            shown = next;
+            encoder.add();
+            final double end = part + 1 < parts.size() ? plan.starts().get(part + 1) : plan.length();
+            if (part >= 0 && (long) Math.ceil(end * Encoder.PICTURES_PER_SECOND) - 1 == i || i == count - 1) {
+                ImageIO.write(pictures.picture, "png", names.of(part + 1).toFile());
+            }
+        }
+    }
+
+    /** The other screen stays until the speech has ended, but not once the viewer has turned back to the terminal. */
+    private static Plan.@Nullable Shown screenAt(Plan plan, double now) {
+        Plan.Shown last = null;
+        for (final Plan.Shown each : plan.otherScreen()) {
+            if (each.begin() <= now) {
+                last = each;
+            }
+        }
+        if (last == null) {
+            return null;
+        }
+        final double end = last.end();
+        return plan.returns().stream().anyMatch(time -> end <= time && time <= now) ? null : last;
+    }
+
+    private static @Nullable OtherScreen otherScreen(RunFiles run, RecordedJourney recorded, Plan plan)
+            throws IOException, InterruptedException, VideoRefusedException {
+        if (plan.otherScreen().isEmpty()) {
+            return null;
+        }
+        return new OtherScreen(recorded(run, ".mkv"), recorded.clock().orElseThrow(
+                () -> new VideoRefusedException("The recording does not say what time it was")));
+    }
+
+    private static Path recorded(RunFiles run, String ending) throws VideoRefusedException {
+        final Path file = run.directory().resolve(RECORDING + ending);
+        if (!Files.isRegularFile(file)) {
+            throw new VideoRefusedException("Run " + run.run() + " has no recording: " + file + " is missing");
+        }
+        return file;
+    }
+}

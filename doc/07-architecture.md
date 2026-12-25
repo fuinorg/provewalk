@@ -26,7 +26,7 @@ The core knows nothing about a specific product. Everything product-specific liv
 | `provewalk-surface-intellij` | IntelliJ-based IDEs |
 | `provewalk-surface-api`, `provewalk-surface-mcp` | HTTP and MCP |
 | `provewalk-env-*` | Environment providers for virtual machines, containers, and existing machines |
-| `provewalk-video` | Presentation runs, recording, speech, rendering |
+| `provewalk-video` | Speech and rendering |
 | `provewalk-control-flutter` | Control interface for desktop apps that accessibility does not reach |
 
 A project depends only on the plugins it needs. A typical project looks like this:

@@ -41,6 +41,7 @@
         <module>display</module>
         <module>surface-intellij</module>
         <module>surface-desktop</module>
+        <module>video</module>
         <module>cli</module>
     </modules>
 
@@ -50,6 +51,8 @@
         <org-fuin-bom.version>1.0.2</org-fuin-bom.version>
 
         <dbus-java.version>5.2.2</dbus-java.version>
+
+        <jediterm.version>3.76</jediterm.version>
 
         <gherkin.version>43.1.2</gherkin.version>
 
@@ -98,6 +101,13 @@
                 <groupId>com.github.hypfvieh</groupId>
                 <artifactId>dbus-java-transport-native-unixsocket</artifactId>
                 <version>${dbus-java.version}</version>
+            </dependency>
+
+            <!-- Not in the fuin.org BOM. -->
+            <dependency>
+                <groupId>org.jetbrains.jediterm</groupId>
+                <artifactId>jediterm-core</artifactId>
+                <version>${jediterm.version}</version>
             </dependency>
 
             <!-- Reactor modules -->

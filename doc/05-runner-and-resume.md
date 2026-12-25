@@ -19,7 +19,7 @@ provewalk resume <run-id>           Continue at the stopped module
 provewalk status <run-id>           Show progress and the reason for a stop
 provewalk clean  <run-id>           Remove everything the run created
 provewalk present <journey>         Run at presentation speed and record it
-provewalk render <run-id>           Create the video from recording and timeline
+provewalk render <run-id>           Create the videos from the recording
 ```
 
 ## 2. Stopping

@@ -1,19 +1,28 @@
 # Provewalk
 
-> **Walk it once. Prove it every night.**
-
-Provewalk turns real user journeys into automated end-to-end tests that span CLIs, desktop apps, IDEs, and the web,
-even across multiple machines. You build journeys from reusable modules, and each module's outcome is verified
-independently of the interface that performed the action. When something fails, fix it and resume where it stopped
-instead of starting over. The same journeys can be turned into narrated videos that explain the product.
-
 [![Java Maven Build](https://github.com/fuinorg/provewalk/actions/workflows/maven.yml/badge.svg)](https://github.com/fuinorg/provewalk/actions/workflows/maven.yml)
 [![LGPLv3 License](https://img.shields.io/badge/license-LGPLv3-blue.svg)](LICENSE)
 
+> **Walk it once. Prove it every night.**
+
+**Provewalk turns a real user journey, written in plain sentences, into both an automated end-to-end test and a narrated
+video tutorial.**
+
+What makes it special is the combination:
+
+- 🧭 **One journey across all surfaces.** Go from the terminal to the IDE and on to the browser in the same journey
+  ([what works today](#why-use-it)).
+- 🎬 **Test and video from one source.** The journey that proves your product also explains it. When the product changes,
+  record it again.
+- ⏯️ **Continue where it stopped.** Provewalk saves its progress after every step. When something fails, fix the cause
+  and go on from there, instead of starting a long journey over.
+
 **Status:** early development. The `provewalk` command validates, runs, and resumes journeys on one machine through the
 `cli` and `ide` surfaces, writes checkpoints and timelines, and removes what a run created. `provewalk present` plays a
-journey for a viewer by typing its commands into the terminal. Nothing is recorded yet. The documents below describe
-the target. [Chapter 07](doc/07-architecture.md) states which building blocks have been tried in prototypes.
+journey for a viewer by typing its commands into the terminal, and separate [scripts](video/README.md) turn a recording
+of it into a narrated video. Resuming a journey in the IDE has only been tested with a stand-in for the IDE so far. The
+[documents](doc/README.md) describe the target. [Chapter 07](doc/07-architecture.md) states which building blocks have
+been tried in prototypes.
 
 ## The idea in brief
 
@@ -27,52 +36,33 @@ the target. [Chapter 07](doc/07-architecture.md) states which building blocks ha
 - The **runner** plays a journey, records a **checkpoint** after every passing module, and resumes at the module that
   stopped.
 
-## Documents
+## Why use it?
 
-| File | Content |
-|---|---|
-| [01-purpose-and-scope.md](doc/01-purpose-and-scope.md) | The problem, what Provewalk proves, and what it leaves to other tests |
-| [02-surfaces-and-environment.md](doc/02-surfaces-and-environment.md) | Surfaces, readers, roles, identities, services, environment |
-| [03-modules.md](doc/03-modules.md) | The module contract, module kinds, outcomes |
-| [04-journeys-and-variants.md](doc/04-journeys-and-variants.md) | How journeys are written, a complete example, variants |
-| [05-runner-and-resume.md](doc/05-runner-and-resume.md) | Execution, stopping, checkpoints, resuming after a fix |
-| [06-operation.md](doc/06-operation.md) | Test tiers, reports, handling failures, cleanup, security |
-| [07-architecture.md](doc/07-architecture.md) | Core, plugins, technology, feasibility |
-| [08-roadmap.md](doc/08-roadmap.md) | Build order, success metrics, open questions |
-| [09-walkthrough-videos.md](doc/09-walkthrough-videos.md) | Narrated videos generated from journeys: recording, pointer, bubbles, AI voice |
+You still write the code that knows your product: how to do something, and how to see that it worked. Provewalk does
+the rest:
 
-## Glossary
+- **Use your product like a person.** Provewalk works through the same surfaces as your users
+  (✅ available, 🚧 work in progress):
+  - ✅ **Terminal**, including commands that ask questions or fill the whole screen
+  - ✅ **IntelliJ-based IDEs**
+  - 🚧 **Web** pages in a browser
+  - 🚧 **Desktop** apps, first those built with Flutter
+  - 🚧 **API** calls over HTTP or RPC
+  - 🚧 **MCP** tools
+- **Check the real result.** Every step must say what has to be true afterward, and this is checked independently of the
+  surface that acted. "No error" is not enough.
+- **Clean up.** Your steps report what they create, and one command removes it with the code you provide.
+- **Reuse steps.** Write a step once and use it in many journeys.
 
-| Term | Meaning |
-|---|---|
-| Journey | An ordered list of modules with parameters |
-| Variant | The same journey with different parameter values |
-| Module | A reusable building block with entry, action, and outcome |
-| Surface | The interface through which an action is performed |
-| Reader | An independent, read-only source for verifying state |
-| Role | A named machine position in a journey, such as `workstation` or `server` |
-| Checkpoint | The saved progress and results of a run |
-| Timeline | The record of what happened when and where on the screen |
-| Presentation run | A slower run that is recorded for a video |
-| Clean run | A run from a fresh environment, start to finish, without a stop |
+**It pays off** for long journeys through a terminal and an IDE, above all if you also want videos.
 
-## Building
+**Use something else** for short tests (JUnit is enough) and for pure web applications (Playwright fits better, since
+Provewalk has no web surface yet).
 
-Requires JDK 25. The libraries run on Java 21 or later.
+## More
 
-```sh
-./mvnw clean verify
-```
-
-| Module | Artifact | Content |
-|---|---|---|
-| `core` | `org.fuin.provewalk:provewalk-core` | Module contract, runner, checkpoint, timeline, report, cleanup |
-| `surface-cli` | `org.fuin.provewalk:provewalk-surface-cli` | Runs commands and records them in the timeline |
-| `surface-intellij` | `org.fuin.provewalk:provewalk-surface-intellij` | Works with an IntelliJ-based IDE and records it in the timeline |
-| `cli` | `org.fuin.provewalk:provewalk-cli` | The `provewalk` command |
-
-A project contributes its modules, readers, and surfaces through an implementation of `org.fuin.provewalk.core.Project`
-that is registered as a `ServiceLoader` service.
+- [Documents](doc/README.md): how it works in detail, with a [glossary](doc/10-glossary.md)
+- [Building](doc/11-building.md): how to build it, and how a project adds its own steps
 
 ## License
 

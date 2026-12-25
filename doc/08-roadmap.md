@@ -1,26 +1,16 @@
 # 08 Roadmap
 
-## 1. Build order
+## 1. Plan
 
-The first milestone is a thin, complete slice with a pilot project: one journey on the command line, one in an
-IDE, and a narrated video of both. More surfaces follow once the foundation has proved itself.
+What is planned, in progress, and done is tracked on GitHub:
 
-| # | Step | Result |
-|---|---|---|
-| 1 | Module contract, checkpoint format, runner, and `provewalk check`, `run`, and `resume` | A journey with sample modules stops and resumes |
-| 2 | CLI surface, environment description, preflight check, and cleanup | The first pilot journey runs on one real machine |
-| 3 | IntelliJ surface | The second pilot journey runs; IDE plugins can be tested |
-| 4 | Recording, pointer, bubbles, and AI narration | A narrated video of both pilot journeys |
-| 5 | Reports, failure classes, notifications, and scheduled runs | Both pilot journeys run every night |
-| 6 | SSH and web surface | Journeys can use several machines and a browser |
-| 7 | Desktop control interface, first for Flutter | Desktop apps can be tested |
-| 8 | Snapshots at branch points, pairwise variants, and weekly runs | Broad coverage at a reasonable cost |
-| 9 | API and MCP surfaces, plugin documentation, and example project | Other projects can adopt Provewalk on their own |
+- [Milestones](https://github.com/fuinorg/provewalk/milestones): the steps, in the order in which they are built
+- [Roadmap](https://github.com/orgs/fuinorg/projects/1): all issues in one view
+- [Issues](https://github.com/fuinorg/provewalk/issues): the single pieces of work, also for ideas and bugs
 
-Timeline events are part of the core from step 1, so step 4 does not require changes to existing modules.
+What is already finished is listed in the [change log](../CHANGELOG.md).
 
-Steps 6 and 7 are independent and can be swapped. The first version is ready to share when two
-different products use the same core without changing it.
+The first version is ready to share when two different products use the same core without changing it.
 
 ## 2. Success metrics
 
@@ -52,4 +42,3 @@ Baseline values are measured in the pilot project.
 3. **Other languages:** Is Java enough for module authors, or is a protocol for modules in other languages needed later?
 4. **Distribution:** A Java library only, or also a standalone executable?
 5. **Voice:** Which text-to-speech provider and voice fit best, and does the provider supply word timestamps?
-6. **Name:** Are GitHub repositories and trademark registers free of conflicts with "Provewalk"?

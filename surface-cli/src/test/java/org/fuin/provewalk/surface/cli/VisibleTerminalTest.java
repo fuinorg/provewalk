@@ -54,7 +54,7 @@ class VisibleTerminalTest {
 
                 ~/project $\s""");
         assertThat(Files.readString(screen)).as("a recording knows when the viewer waits").containsSubsequence(
-                RecordingMark.WATCHING, "echo hi", RecordingMark.WAITING, "hi\n", RecordingMark.WATCHING);
+                RecordingMark.TERMINAL, RecordingMark.WATCHING, "echo hi", RecordingMark.WAITING, "hi\n", RecordingMark.WATCHING);
         assertThat(result.exitCode()).as("the exit code of the last command").isEqualTo(3);
         assertThat(events).as("the timeline is the same as without a viewer")
                 .hasSize(9).startsWith("command", "process", "command-ended");

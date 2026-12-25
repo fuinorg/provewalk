@@ -17,6 +17,9 @@ public final class RecordingMark {
     /** From now on, the viewer sees another screen that is recorded by itself, no longer the terminal. */
     public static final String SCREEN = mark("screen");
 
+    /** From now on, the viewer sees the terminal, also if they saw another screen before. */
+    public static final String TERMINAL = mark("terminal");
+
     /** The journey has ended. What follows is not for the viewer. */
     public static final String END = mark("end");
 

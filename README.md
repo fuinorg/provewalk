@@ -18,7 +18,7 @@ What makes it special is the combination:
   and go on from there, instead of starting a long journey over.
 
 **Status:** early development. The `provewalk` command validates, runs, and resumes journeys on one machine through the
-`cli` and `ide` surfaces, writes checkpoints and timelines, and removes what a run created. `provewalk present` plays a
+`cli`, `ide` and `desktop` surfaces, writes checkpoints and timelines, and removes what a run created. `provewalk present` plays a
 journey for a viewer by typing its commands into the terminal, and separate [scripts](video/README.md) turn a recording
 of it into a narrated video. Resuming a journey in the IDE has only been tested with a stand-in for the IDE so far. The
 [documents](doc/README.md) describe the target. [Chapter 07](doc/07-architecture.md) states which building blocks have
@@ -45,8 +45,8 @@ the rest:
   (✅ available, 🚧 work in progress):
   - ✅ **Terminal**, including commands that ask questions or fill the whole screen
   - ✅ **IntelliJ-based IDEs**
+  - 🚧 **Desktop** apps on Linux, first those built with Flutter ([first version](surface-desktop/README.md))
   - 🚧 **Web** pages in a browser
-  - 🚧 **Desktop** apps, first those built with Flutter
   - 🚧 **API** calls over HTTP or RPC
   - 🚧 **MCP** tools
 - **Check the real result.** Every step must say what has to be true afterward, and this is checked independently of the

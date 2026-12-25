@@ -100,6 +100,7 @@ public final class VisibleTerminal {
      * @return The directory the viewer sees, in which the command must run.
      */
     Path type(Command command) throws InterruptedException {
+        mark(RecordingMark.TERMINAL);
         final Path target = command.directory().orElse(directory);
         if (!target.equals(directory)) {
             line("cd " + shown(target));

@@ -1,0 +1,148 @@
+package org.fuin.provewalk.surface.desktop;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import org.fuin.provewalk.core.RecordingMark;
+import org.fuin.provewalk.display.Viewer;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class AppTest {
+
+    private static final Duration SOON = Duration.ofSeconds(5);
+
+    private static final Duration NEVER = Duration.ofMillis(100);
+
+    @TempDir
+    private Path directory;
+
+    private final Screen screen = new Screen();
+
+    @Test
+    void clicksOnlyWhatStandsStill() throws Exception {
+        screen.looks.add(List.of(button("Start", 10)));
+        screen.looks.add(List.of(button("Start", 50)));
+        screen.looks.add(List.of(button("Start", 90)));
+
+        app(Viewer.NOBODY).click("the button", Element.button("Start"), SOON);
+
+        assertThat(screen.done).as("a moving dialog would put something else under the pointer")
+                .containsExactly("point 20,95", "click");
+    }
+
+    @Test
+    void doesNotChooseBetweenTwo() {
+        screen.looks.add(List.of(button("Start", 10), button("Start", 50)));
+
+        assertThatThrownBy(() -> app(Viewer.NOBODY).click("the button", Element.button("Start"), NEVER)).as("both fit")
+                .isInstanceOf(AppFailedException.class).hasMessageContaining("the button").hasMessageContaining("stopped.png");
+        assertThat(screen.done).as("nothing was clicked").isEmpty();
+    }
+
+    @Test
+    void replacesWhatIsInAField() throws Exception {
+        screen.looks.add(List.of(field("Its name", "")));
+
+        app(Viewer.NOBODY).fill("the name", Element.field("Its name"), "new", SOON);
+
+        assertThat(screen.done).as("the old text is selected first").containsExactly("point 20,15", "click", "press ctrl+a",
+                "type new");
+    }
+
+    @Test
+    void saysThatAFieldDidNotTakeTheText() {
+        screen.looks.add(List.of(field("Its name", "")));
+        screen.takesText = false;
+
+        assertThatThrownBy(() -> app(Viewer.NOBODY).fill("the name", Element.field("Its name"), "new", NEVER))
+                .as("the cursor was elsewhere").isInstanceOf(AppFailedException.class).hasMessageContaining("contains \"new\"");
+    }
+
+    @Test
+    void tellsARecordingWhatTheViewerSees() throws Exception {
+        screen.looks.add(List.of(button("Start\nnow", 10)));
+        final ByteArrayOutputStream marks = new ByteArrayOutputStream();
+        final App app = app(Viewer.of(new PrintStream(marks, true, StandardCharsets.UTF_8), directory.resolve("screen.mkv"),
+                Duration.ZERO, Duration.ZERO));
+
+        app.awaitReady("the button", Element.button("now"), SOON);
+        app.click("the button", Element.button("now"), SOON);
+
+        assertThat(marks.toString(StandardCharsets.UTF_8)).as("it waits, sees the screen, and then the click").isEqualTo(
+                RecordingMark.WAITING + RecordingMark.SCREEN + RecordingMark.WATCHING + RecordingMark.click(20, 15));
+    }
+
+    private App app(Viewer viewer) {
+        return new App(screen, (event, details) -> { }, directory, viewer, Duration.ofMillis(1));
+    }
+
+    private static Element button(String label, int y) {
+        return new Element(Element.BUTTON, label, "", new Rectangle(10, y, 20, 10), Set.of());
+    }
+
+    private static Element field(String label, String value) {
+        return new Element(Element.FIELD, label, value, new Rectangle(10, 10, 20, 10), Set.of("editable"));
+    }
+
+    /** Shows one look after the other and then stays with the last one. */
+    private static final class Screen implements AppUi {
+
+        private final List<List<Element>> looks = new ArrayList<>();
+
+        private final List<String> done = new ArrayList<>();
+
+        private boolean takesText = true;
+
+        @Override
+        public List<Element> elements() {
+            return looks.size() > 1 ? looks.remove(0) : looks.get(0);
+        }
+
+        @Override
+        public void pointAt(Point point) {
+            done.add("point " + point.x + "," + point.y);
+        }
+
+        @Override
+        public void click() {
+            done.add("click");
+        }
+
+        @Override
+        public void type(String text) {
+            done.add("type " + text);
+            if (takesText) {
+                looks.clear();
+                looks.add(List.of(field("", text)));
+            }
+        }
+
+        @Override
+        public void press(String keys) {
+            done.add("press " + keys);
+        }
+
+        @Override
+        public void screenshot(Path file) throws IOException {
+            Files.writeString(file, "picture");
+        }
+
+        @Override
+        public void close() {
+            // Nothing was started.
+        }
+    }
+}

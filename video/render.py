@@ -4,8 +4,8 @@
     render.py <recording>.out <recording>.timing <explanations.yaml> <language> <voice id> <speech folder> <video.mp4>
 
 The recording comes from the system program script. The marks of Provewalk in it say where each step begins and when the
-viewer waits. If they say that the viewer turns to another screen, its recording <recording>.mkv is shown from there on,
-with a circle where the person clicks. Waiting is shortened and shown as skipped, and a picture stays until its speech has ended. Needs a
+viewer waits. If they say that the viewer turns to another screen, its recording <recording>.mkv is shown until they turn
+back to the terminal, with a circle where the person clicks. Waiting is shortened and shown as skipped, and a picture stays until its speech has ended. Needs a
 display, such as the one of xvfb-run. RENDER_PICTURES=<folder> also writes one picture per explanation.
 """
 import os
@@ -109,10 +109,11 @@ def split(items):
             clock = int(value[6:]) / 1000 - time
         elif value.startswith("click "):
             current.clicks.append((time, tuple(int(part) for part in value[6:].split())))
-        elif value == "screen":
-            screen = True
-            current = Span(current.waiting, time, screen)
-            steps[-1].append(current)
+        elif value in ("screen", "terminal"):
+            if screen != (value == "screen"):
+                screen = value == "screen"
+                current = Span(current.waiting, time, screen)
+                steps[-1].append(current)
         elif value.startswith("step "):
             if int(value[5:]) != len(steps) + 1:
                 sys.exit(f"Step {value[5:]} follows step {len(steps)}")
@@ -136,10 +137,10 @@ def shorten_pauses(span):
 
 
 def plan(before, steps, speeches, typing):
-    """Returns what is written when, the steps with their beginning, the skipped parts, the parts of the other screen with
-    the clicks in it, and the length."""
+    """Returns what is written when, the steps with their beginning, the skipped parts, the parts of the other screen,
+    when the viewer returns from it, the clicks in it, and the length."""
     writes, starts, skipped, now = [(0.0, value) for _, value in before], [], [], 1.0
-    parts, clicks = [], []
+    parts, returns, clicks, away = [], [], [], False
     for spans, speech, fastest in zip(steps, speeches, typing):
         starts.append(now)
         begin = now
@@ -162,6 +163,9 @@ def plan(before, steps, speeches, typing):
                 length = shortest[id(span)] + min(1.0, spare / left) * (length - shortest[id(span)])
             factor = length / span.length() if span.length() else 1.0
             writes += [(now + (time - span.begin) * factor, value) for time, value in span.data]
+            if away and not span.screen:
+                returns.append(now)
+            away = span.screen
             if span.screen:
                 parts.append((now, now + length, span.begin, span.end))
                 clicks += [(now + (time - span.begin) * factor, point) for time, point in span.clicks]
@@ -169,7 +173,7 @@ def plan(before, steps, speeches, typing):
                 skipped.append((now, now + length, 1 / factor))
             now += length
         now = max(now, begin + need)
-    return writes, starts, skipped, parts, clicks, now + 1.5
+    return writes, starts, skipped, parts, returns, clicks, now + 1.5
 
 
 class Screen:
@@ -396,7 +400,7 @@ def main():
     words = pronunciation(explanations, language)
     files = [speech_file(speech_folder, spoken(text, words), language, voice) for text in texts]
     speeches = [duration(file) for file in files]
-    writes, starts, skipped, parts, clicks, length = plan(before, steps, speeches, typing)
+    writes, starts, skipped, parts, returns, clicks, length = plan(before, steps, speeches, typing)
 
     video = pathlib.Path(video)
     captions = video.with_suffix(".srt")
@@ -439,6 +443,9 @@ def main():
         alpha = min(1.0, (now - starts[step]) / 0.4) if step >= 0 else 0.0
         speed = next(((SKIPPED[language], factor) for begin, end, factor in skipped if begin <= now < end), None)
         part = next((part for part in reversed(parts) if part[0] <= now), None)
+        # A picture stays until its speech has ended, but not once the viewer has turned back to the terminal.
+        if part and any(part[1] <= time <= now for time in returns):
+            part = None
         rings = [((now - time) / CLICK, point) for time, point in clicks if 0 <= now - time < CLICK]
         state = (step, alpha, speed, part is None, rings)
         if part:

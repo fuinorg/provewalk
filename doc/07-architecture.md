@@ -21,12 +21,13 @@ The core knows nothing about a specific product. Everything product-specific liv
 | `provewalk-junit` | Starts journeys from JUnit; contains no execution logic |
 | `provewalk-surface-cli` | Commands run locally or over SSH |
 | `provewalk-surface-web` | Browser control |
-| `provewalk-surface-desktop` | Client for the desktop control interface |
+| `provewalk-display` | A virtual screen for programs with windows, and its recording |
+| `provewalk-surface-desktop` | Desktop apps as they are shipped, through accessibility |
 | `provewalk-surface-intellij` | IntelliJ-based IDEs |
 | `provewalk-surface-api`, `provewalk-surface-mcp` | HTTP and MCP |
 | `provewalk-env-*` | Environment providers for virtual machines, containers, and existing machines |
 | `provewalk-video` | Presentation runs, recording, speech, rendering |
-| `provewalk-control-flutter` | Control interface for Flutter desktop apps |
+| `provewalk-control-flutter` | Control interface for desktop apps that accessibility does not reach |
 
 A project depends only on the plugins it needs. A typical project looks like this:
 
@@ -45,7 +46,7 @@ my-product-journeys/
 | Language | Java for the core, modules, and readers |
 | Journey notation | Gherkin, read with the Cucumber Gherkin parser; no Cucumber runner |
 | Web | Playwright for Java |
-| Desktop | Control interface in a test build |
+| Desktop | AT-SPI, the accessibility interface of Linux, and `xdotool` for the mouse and the keyboard |
 | IntelliJ-based IDEs | The protocol of the JetBrains Driver, spoken from Java with the classes of the installed IDE |
 | Display on Linux | Xvfb with a fixed resolution |
 | Videos | `ffmpeg` and a replaceable text-to-speech provider |
@@ -54,9 +55,21 @@ my-product-journeys/
 The product under test can be written in any language. Modules run in one process, so results are passed directly and a
 failure has a single stack trace.
 
-## 4. Desktop control interface
+## 4. Desktop surface
 
-The app contains a small interface that accepts commands from outside. The test logic stays in Provewalk.
+The surface works with the app as it is shipped. It reads what the app tells a screen reader, and uses a real mouse and
+keyboard.
+
+- Controls are found by the text that a person reads. A journey therefore depends on the language of the app.
+- What has no accessible name cannot be found. That is a fault of the app, and naming it helps people as well.
+- The app runs on a virtual display with a D-Bus session and a keyring of its own.
+- An app built with Flutter needs a small library for the places of its elements, described in the
+  [module](../surface-desktop/README.md).
+
+### Control interface in a test build
+
+For an app that this does not reach, such as one with custom drawn controls, a control interface remains the way. It is
+not built yet. The app contains a small interface that accepts commands from outside. The test logic stays in Provewalk.
 
 - **Commands:** find an element, tap, enter text, read text, read enabled state, scroll to an element, wait until an
   element appears or disappears, list visible keys, and report an element's position.
@@ -101,6 +114,7 @@ Prototypes with small test programs and one real IDE plugin show the following:
 | Control interface in a Flutter release build on Linux | Works: tapping, text entry, scrolling, dialogs, and rejection of unknown keys each passed 10 of 10 times in a small sample app |
 | Shipped build without the control interface | Confirmed for the sample app |
 | The Driver's protocol with a real plugin under Xvfb | Works: opened a Maven project, clicked rows, buttons, and text, and read trees, a difference, and a dialog with their positions. The IDE was ready in about 30 seconds. |
+| A shipped Flutter app under Xvfb through accessibility | Works: a dialog of five pages with a list of 127 rows was filled in with mouse and keyboard. Reading everything that is shown takes less than 0.1 seconds. |
 | Image and text recognition for desktop apps | Too fragile for journeys: light text on colored buttons was found 0 of 10 times. Suitable at most for a smoke test. |
 
 **Not yet demonstrated:**

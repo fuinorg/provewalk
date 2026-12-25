@@ -1,4 +1,4 @@
-package org.fuin.provewalk.surface.intellij;
+package org.fuin.provewalk.display;
 
 import java.awt.Point;
 import java.io.PrintStream;
@@ -7,7 +7,7 @@ import java.time.Duration;
 import java.util.Optional;
 import org.fuin.provewalk.core.RecordingMark;
 
-/** Who watches the IDE: somebody who later sees the recording of its screen, or nobody. */
+/** Who watches a program with windows: somebody who later sees the recording of its screen, or nobody. */
 public final class Viewer {
 
     /** Nobody watches: nothing is recorded, and no time is lost. */
@@ -40,27 +40,33 @@ public final class Viewer {
         return new Viewer(Optional.of(new Recording(marks, file)), aiming, reading);
     }
 
-    Optional<Path> file() {
+    /** Receives the recording of the screen. Empty if nobody watches. */
+    public Optional<Path> file() {
         return recording.map(Recording::file);
     }
 
-    void turnsToScreen() {
+    /** They see the screen from now on. */
+    public void turnsToScreen() {
         mark(RecordingMark.SCREEN);
     }
 
-    void waits() {
+    /** They wait from now on. */
+    public void waits() {
         mark(RecordingMark.WAITING);
     }
 
-    void watches() {
+    /** There is something to see from now on. */
+    public void watches() {
         mark(RecordingMark.WATCHING);
     }
 
-    void reads() throws InterruptedException {
+    /** They need time to read. */
+    public void reads() throws InterruptedException {
         Thread.sleep(reading.toMillis());
     }
 
-    void seesClick(Point point) throws InterruptedException {
+    /** The pointer has reached a place and clicks there after a moment. */
+    public void seesClick(Point point) throws InterruptedException {
         Thread.sleep(aiming.toMillis());
         mark(RecordingMark.click(point.x, point.y));
     }

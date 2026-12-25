@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 import org.fuin.provewalk.core.Timeline;
+import org.fuin.provewalk.display.Viewer;
 
 /**
  * An IDE that a person works with. It waits for what the person waits for, and records where they click. A dialog that

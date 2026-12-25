@@ -1,4 +1,4 @@
-package org.fuin.provewalk.surface.intellij;
+package org.fuin.provewalk.display;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -14,16 +14,16 @@ import java.util.concurrent.TimeoutException;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A screen that exists only in memory, with a window manager that lets the IDE fill it.
+ * A screen that exists only in memory, with a window manager that lets the main window of a program fill it.
  *
  * @param server Program that provides the screen.
  * @param windowManager Program that arranges the windows.
  * @param recorder Program that records the screen.
  */
-record VirtualDisplay(String server, String windowManager, String recorder) {
+public record VirtualDisplay(String server, String windowManager, String recorder) {
 
     /** Uses the programs that must be installed. */
-    static final VirtualDisplay INSTALLED = new VirtualDisplay("Xvfb", "openbox", "ffmpeg");
+    public static final VirtualDisplay INSTALLED = new VirtualDisplay("Xvfb", "openbox", "ffmpeg");
 
     /** In a video of 1080 lines, the rest is for the explanation and the subtitles. So the screen is shown without scaling it. */
     private static final String SIZE = "1920x900";
@@ -49,7 +49,7 @@ record VirtualDisplay(String server, String windowManager, String recorder) {
      * @param directory Receives the settings and logs of its programs.
      * @return Its name, such as {@code :99}.
      */
-    String start(Processes processes, Path directory) throws IOException, InterruptedException {
+    public String start(Processes processes, Path directory) throws IOException, InterruptedException {
         final Process screen = new ProcessBuilder(server, "-displayfd", "1", "-screen", "0", SIZE + "x24", "-nolisten", "tcp")
                 .redirectError(directory.resolve("xvfb.log").toFile()).start();
         processes.add(screen);
@@ -68,7 +68,7 @@ record VirtualDisplay(String server, String windowManager, String recorder) {
      *
      * @param file Is replaced. The time of its first picture is the time of the clock, in seconds since 1970.
      */
-    Process record(String display, Processes processes, Path directory, Path file) throws IOException {
+    public Process record(String display, Processes processes, Path directory, Path file) throws IOException {
         final ProcessBuilder builder = new ProcessBuilder(recorder, "-nostdin", "-v", "error", "-y",
                 "-f", "x11grab", "-framerate", "25", "-video_size", SIZE, "-i", display,
                 "-copyts", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "8", file.toString());
@@ -79,8 +79,19 @@ record VirtualDisplay(String server, String windowManager, String recorder) {
         return process;
     }
 
+    /** Saves a picture of the screen with its pointer as a PNG file, which is replaced. */
+    public void picture(String display, Path file) throws IOException, InterruptedException {
+        final ProcessBuilder builder = new ProcessBuilder(recorder, "-nostdin", "-v", "error", "-y",
+                "-f", "x11grab", "-video_size", SIZE, "-i", display, "-frames:v", "1", file.toString());
+        useOnly(display, builder);
+        final int exitCode = builder.redirectErrorStream(true).redirectOutput(Redirect.DISCARD).start().waitFor();
+        if (exitCode != 0) {
+            throw new IOException(recorder + " ended with exit code " + exitCode + " and took no picture");
+        }
+    }
+
     /** No program of the run may open a window on the desktop of the person who started it. */
-    static void useOnly(String display, ProcessBuilder program) {
+    public static void useOnly(String display, ProcessBuilder program) {
         program.environment().put("DISPLAY", display);
         program.environment().put("GDK_BACKEND", "x11");
         program.environment().remove("WAYLAND_DISPLAY");

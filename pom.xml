@@ -38,7 +38,9 @@
     <modules>
         <module>core</module>
         <module>surface-cli</module>
+        <module>display</module>
         <module>surface-intellij</module>
+        <module>surface-desktop</module>
         <module>cli</module>
     </modules>
 
@@ -99,7 +101,19 @@
 
             <dependency>
                 <groupId>org.fuin.provewalk</groupId>
+                <artifactId>provewalk-display</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.fuin.provewalk</groupId>
                 <artifactId>provewalk-surface-intellij</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.fuin.provewalk</groupId>
+                <artifactId>provewalk-surface-desktop</artifactId>
                 <version>${project.version}</version>
             </dependency>
 

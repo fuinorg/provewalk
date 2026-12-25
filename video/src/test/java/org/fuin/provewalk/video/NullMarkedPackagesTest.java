@@ -40,6 +40,8 @@ class NullMarkedPackagesTest {
         try (Stream<Path> files = Files.walk(root)) {
             return files.filter(file -> file.toString().endsWith(".java"))
                     .map(file -> root.relativize(file.getParent()).toString())
+                    // People copy the example, and it is built without NullAway.
+                    .filter(directory -> !directory.startsWith("example/"))
                     .filter(directory -> directory.contains("src/main/java/")).distinct().sorted().toList();
         }
     }

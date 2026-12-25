@@ -5,4 +5,29 @@
 
     <!-- Used by the build on GitHub with "-s settings.xml". Everything comes from Maven Central, which needs no entry. -->
 
+    <servers>
+
+        <!-- Named by the profile "central-sonatype-release" of the parent POM. -->
+        <server>
+            <id>central-sonatype</id>
+            <username>${env.OSS_SONATYPE_USERNAME}</username>
+            <password>${env.OSS_SONATYPE_TOKEN}</password>
+        </server>
+
+    </servers>
+
+    <profiles>
+
+        <profile>
+
+            <id>central-sonatype-release</id>
+
+            <properties>
+                <gpg.passphrase>${env.OSS_SONATYPE_GPG_PASSPHRASE}</gpg.passphrase>
+            </properties>
+
+        </profile>
+
+    </profiles>
+
 </settings>

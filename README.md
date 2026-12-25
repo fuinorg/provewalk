@@ -62,7 +62,7 @@ Provewalk has no web surface yet).
 ## More
 
 - [Documents](doc/README.md): how it works in detail, with a [glossary](doc/10-glossary.md)
-- [Building](doc/11-building.md): how to build it, and how a project adds its own steps
+- [Building](doc/11-building.md): how to build it, how to use it in a project, and how a project adds its own steps
 
 ## License
 

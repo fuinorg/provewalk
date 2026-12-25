@@ -25,4 +25,21 @@ jobs:
           cache: maven
 
       - name: Build and verify with Maven
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
         run: ./mvnw -B -s settings.xml clean verify
+
+      - name: Import GPG key
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: crazy-max/ghaction-import-gpg@a5df6135843fedd691afbe38f541d68ee155b7fb # v7.1.0
+        with:
+          gpg_private_key: ${{ secrets.OSS_SONATYPE_GPG_PRIVATE_KEY }}
+          passphrase: ${{ secrets.OSS_SONATYPE_GPG_PASSPHRASE }}
+
+      # A snapshot is available at once. A release waits in the portal of Sonatype until it is published by hand.
+      - name: Build and deploy with Maven
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          OSS_SONATYPE_USERNAME: ${{ secrets.OSS_SONATYPE_USERNAME }}
+          OSS_SONATYPE_TOKEN: ${{ secrets.OSS_SONATYPE_TOKEN }}
+          OSS_SONATYPE_GPG_PASSPHRASE: ${{ secrets.OSS_SONATYPE_GPG_PASSPHRASE }}
+        run: ./mvnw -B -s settings.xml -Pcentral-sonatype-release clean deploy

@@ -14,4 +14,4 @@ What Provewalk is meant to become, chapter by chapter. The [main page](../README
 | [08-roadmap.md](08-roadmap.md) | Where the plan is, success metrics, risks, open questions |
 | [09-walkthrough-videos.md](09-walkthrough-videos.md) | Narrated videos generated from journeys: recording, pointer, bubbles, AI voice |
 | [10-glossary.md](10-glossary.md) | The terms used in these documents |
-| [11-building.md](11-building.md) | Building Provewalk, its Maven modules, and how a project adds its own |
+| [11-building.md](11-building.md) | Building Provewalk, its Maven modules, using it in a project, and publishing it |

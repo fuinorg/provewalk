@@ -115,11 +115,11 @@ class SessionTest {
         session.await("up");
         session.close();
 
+        assertThat(session.isOpen()).as("closed as soon as close() returns").isFalse();
         final long program = Long.parseLong(Files.readString(pid).strip());
         for (int i = 0; i < 50 && ProcessHandle.of(program).isPresent(); i++) {
             Thread.sleep(100);
         }
         assertThat(ProcessHandle.of(program)).as("the program must not outlive the session").isEmpty();
-        assertThat(session.isOpen()).as("the session knows it").isFalse();
     }
 }

@@ -34,6 +34,8 @@ public final class Session implements AutoCloseable {
 
     private static final String TYPESCRIPT = "typescript";
 
+    private static final long END_SECONDS = 5;
+
     private static final long LOOK_AGAIN_MILLIS = 100;
 
     /** Programs take text that arrives together with Enter for pasted text, in which Enter is only a new line. */
@@ -221,6 +223,8 @@ public final class Session implements AutoCloseable {
     public void close() throws IOException {
         if (process.isAlive()) {
             CommandLine.end(process);
+            // It ends a moment after it was told to, and until then it is open and may still write.
+            process.onExit().completeOnTimeout(process, END_SECONDS, TimeUnit.SECONDS).join();
         }
         hook.cancel();
         view.close();

@@ -56,6 +56,13 @@ class RunningIdeTest {
     }
 
     @Test
+    void doesNotFindAControlThatDisappearsWhileItIsRead() throws Exception {
+        try (RunningIde ide = start(OWN_SCREEN, "")) {
+            assertThat(ide.controls("ok")).as("the dialog closed between two calls").isEmpty();
+        }
+    }
+
+    @Test
     void recordsItsScreenAndEndsTheRecordingProperly() throws Exception {
         final Path file = directory.resolve("screen.mkv");
 

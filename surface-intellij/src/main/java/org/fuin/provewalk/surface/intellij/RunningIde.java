@@ -269,8 +269,8 @@ public final class RunningIde implements IdeUi {
                                 texts(session, component, bounds.getLocation()), bounds));
                     }
                 } catch (IdeFailedException ex) {
-                    // It has disappeared since it was found.
-                    if (!(ex.getCause() instanceof IllegalComponentStateException)) {
+                    // It has disappeared since it was found. The IDE may wrap that failure, but always names it.
+                    if (!String.valueOf(ex.getMessage()).contains(IllegalComponentStateException.class.getName())) {
                         throw ex;
                     }
                 }

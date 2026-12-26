@@ -269,14 +269,23 @@ public final class RunningIde implements IdeUi {
                                 texts(session, component, bounds.getLocation()), bounds));
                     }
                 } catch (IdeFailedException ex) {
-                    // It has disappeared since it was found. The IDE may wrap that failure, but always names it.
-                    if (!String.valueOf(ex.getMessage()).contains(IllegalComponentStateException.class.getName())) {
+                    if (!hasDisappeared(ex)) {
                         throw ex;
                     }
                 }
             }
             return controls;
         }
+    }
+
+    /** Whether a control is no longer on the screen since it was found. The IDE wraps that failure in another one. */
+    private static boolean hasDisappeared(IdeFailedException failure) {
+        for (@Nullable Throwable cause = failure.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof IllegalComponentStateException) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static List<Control.Text> texts(Session session, Remote component, Point corner)

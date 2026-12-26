@@ -13,6 +13,9 @@ final class Typescript {
     private static final Pattern CONTROL =
             Pattern.compile("\u001b\\[[0-?]*[ -/]*[@-~]|\u001b[()][0-9A-Z]|\u001b\\][^\u0007\u001b]*(?:\u0007|\u001b\\\\)");
 
+    /** What is left besides the control sequences, such as a carriage return. */
+    private static final Pattern UNREADABLE = Pattern.compile("[\\p{Cntrl}&&[^\n\t]]");
+
     /** The first line and the last one, which {@code script} adds in the language of the account. */
     private static final Pattern NOT_WRITTEN =
             Pattern.compile("\\A[^\n]*(?:\n|\\z)|\n[^\n]*\\[COMMAND_EXIT_CODE=\"[0-9]+\"\\]\n?\\z");
@@ -50,5 +53,10 @@ final class Typescript {
         }
         final String all = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
         return CONTROL.matcher(NOT_WRITTEN.matcher(all).replaceAll("")).replaceAll("");
+    }
+
+    /** Only what can be read of a text that was written for a terminal. */
+    static String readable(String text) {
+        return UNREADABLE.matcher(CONTROL.matcher(text).replaceAll("")).replaceAll("");
     }
 }

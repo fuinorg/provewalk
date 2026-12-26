@@ -39,6 +39,10 @@ final class Sample {
 
     boolean approvalIsLost;
 
+    String terminal = "";
+
+    boolean unreadable;
+
     interface Documents {
         String status(String document);
     }
@@ -162,6 +166,13 @@ final class Sample {
         return document -> {
             actions.add("approve on " + name);
             timeline.record("click", Map.of("target", Map.of("x", 96, "y", 212)));
+            timeline.terminal(() -> "an earlier text");
+            timeline.terminal(() -> {
+                if (unreadable) {
+                    throw new IllegalStateException("the terminal is gone");
+                }
+                return terminal;
+            });
             if (!approvalIsLost) {
                 store.put(document, "APPROVED");
             }

@@ -61,7 +61,7 @@ public final class Runner {
     /** Runs one variant from the beginning. */
     public RunResult run(Journey journey, Variant variant) throws IOException {
         final RunFiles files = RunFiles.create(runs, name(journey, variant));
-        try (FileChannel lock = files.lock(); JsonTimeline timeline = new JsonTimeline(files.timeline(), ticker);
+        try (FileChannel lock = files.lock(); JsonTimeline timeline = new JsonTimeline(files, ticker);
                 Bindings.OpenSurfaces surfaces = bindings.open(timeline)) {
             return new VariantRun(files, journey, variant, bindings, surfaces, timeline, listener, ticker).play();
         } catch (RunRefusedException ex) {
@@ -82,7 +82,7 @@ public final class Runner {
             files.requireNoProcess();
             final Checkpoint saved = files.readCheckpoint();
             final Variant variant = resumable(journey, saved);
-            try (JsonTimeline timeline = new JsonTimeline(files.timeline(), ticker);
+            try (JsonTimeline timeline = new JsonTimeline(files, ticker);
                     Bindings.OpenSurfaces surfaces = bindings.open(timeline)) {
                 return new VariantRun(files, journey, variant, bindings, surfaces, timeline, listener, ticker)
                         .resume(saved);

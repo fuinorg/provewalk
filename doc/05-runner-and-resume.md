@@ -60,7 +60,10 @@ therefore knows whether an action may already have happened and what it created.
 
 The checkpoint also names the feature file, what the run created, and whether it was resumed.
 
-Each run has its own directory with `checkpoint.json` and `timeline.jsonl`. A lock in it prevents a run that is still
+Each run has its own directory with `checkpoint.json` and `timeline.jsonl`. If the run stops, `terminal.txt` beside them has the
+last text of the terminal, if a module used one: the last command and the end of what it wrote. `present` keeps only the command
+itself if it ran without a dialog, because its output goes straight to the visible terminal. The text may show whatever the
+command printed. A secret that a surface typed is replaced where it appears as it was typed. A resumed run removes the file. A lock in it prevents a run that is still
 active from being resumed or cleaned up. The same holds while a process that the run started is alive, because it can
 outlive a crashed runner.
 

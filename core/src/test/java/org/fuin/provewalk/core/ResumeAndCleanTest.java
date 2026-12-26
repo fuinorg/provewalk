@@ -40,10 +40,13 @@ class ResumeAndCleanTest {
         final RunResult stopped = run();
         assertThat(stopped.stop().orElseThrow().phase()).as("stopped before anything happened").isEqualTo(Phase.ENTRY);
 
+        Files.writeString(stopped.files().terminal(), "what the terminal showed");
+
         world.remove("b");
         final RunResult result = resume(stopped);
 
         assertThat(result.status()).as("the cause is gone").isEqualTo(RunStatus.PASSED);
+        assertThat(result.files().terminal()).as("the text of a stop that is over").doesNotExist();
         assertThat(result.resumed()).as("not a clean run").isTrue();
         assertThat(actions).as("completed modules do not act again").containsExactly("a", "b", "c");
         assertThat(result.files().readCheckpoint().resumed()).as("the checkpoint knows it as well").isTrue();
@@ -174,7 +177,7 @@ class ResumeAndCleanTest {
         final RunResult stopped = run();
         final Process process = new ProcessBuilder("sleep", "60").start();
         try {
-            try (JsonTimeline timeline = new JsonTimeline(stopped.files().timeline(), Ticker.SYSTEM)) {
+            try (JsonTimeline timeline = new JsonTimeline(stopped.files(), Ticker.SYSTEM)) {
                 timeline.process(process.toHandle());
             }
             assertThatThrownBy(() -> resume(stopped)).as("a process may still change the state")

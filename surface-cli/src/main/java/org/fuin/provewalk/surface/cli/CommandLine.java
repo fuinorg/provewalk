@@ -17,24 +17,27 @@ public final class CommandLine {
 
     private final Audience audience;
 
-    private CommandLine(Timeline timeline, Audience audience) {
+    private final Secrets secrets;
+
+    private CommandLine(Timeline timeline, Audience audience, Secrets secrets) {
         this.timeline = timeline;
         this.audience = audience;
+        this.secrets = secrets;
     }
 
     /** For surfaces: every command is recorded in the timeline. */
     public static CommandLine recordedIn(Timeline timeline) {
-        return new CommandLine(timeline, new Nobody());
+        return new CommandLine(timeline, new Nobody(), new Secrets());
     }
 
     /** For readers: nothing is recorded. */
     public static CommandLine unrecorded() {
-        return new CommandLine((event, details) -> { }, new Nobody());
+        return new CommandLine((event, details) -> { }, new Nobody(), new Secrets());
     }
 
     /** Types every command into a terminal and lets it write there. The result then contains no output. */
     public CommandLine visibleIn(VisibleTerminal visible) {
-        return new CommandLine(timeline, new Viewer(visible));
+        return new CommandLine(timeline, new Viewer(visible), secrets);
     }
 
     /**
@@ -65,7 +68,7 @@ public final class CommandLine {
      * @throws IOException The command could not be started.
      */
     public Session open(Command command) throws IOException, InterruptedException {
-        return Session.start(command, timeline, audience);
+        return Session.start(command, timeline, audience, secrets);
     }
 
     private CommandResult dialog(Command command) throws IOException, InterruptedException, CommandFailedException {
@@ -97,6 +100,8 @@ public final class CommandLine {
             if (process.isAlive()) {
                 end(process);
             }
+            final String shown = "$ " + command + "\n" + secrets.hide(Typescript.readable(read(out) + read(err)));
+            timeline.terminal(() -> shown);
         }
         timeline.record("command-ended", Map.of("exitCode", process.exitValue()));
         audience.ended();

@@ -2,6 +2,7 @@ package org.fuin.provewalk.surface.cli;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -11,6 +12,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 import org.fuin.provewalk.core.Timeline;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A command that a person works with while it runs, such as one that asks questions or fills the whole screen. Programs
@@ -53,11 +55,15 @@ public final class Session implements AutoCloseable {
 
     private final Audience.View view;
 
+    private final Secrets secrets;
+
+    private volatile @Nullable String last;
+
     /** A person's terminal goes with them; nothing may stay behind if this process is ended. */
     private final ShutdownHook hook;
 
     private Session(Command command, Path directory, Path typescript, Process process, Timeline timeline,
-            Audience audience) throws IOException, InterruptedException {
+            Audience audience, Secrets secrets) throws IOException, InterruptedException {
         this.command = command;
         this.directory = directory;
         this.typescript = new Typescript(typescript);
@@ -65,12 +71,13 @@ public final class Session implements AutoCloseable {
         this.keyboard = process.getOutputStream();
         this.timeline = timeline;
         this.audience = audience;
+        this.secrets = secrets;
         this.hook = ShutdownHook.register(() -> CommandLine.end(process));
         this.view = audience.follow(command, process);
     }
 
     /** Starts the command. Its answers are not used. */
-    static Session start(Command command, Timeline timeline, Audience audience)
+    static Session start(Command command, Timeline timeline, Audience audience, Secrets secrets)
             throws IOException, InterruptedException {
         final Path directory = Files.createTempDirectory("provewalk-session");
         final Path typescript = directory.resolve(TYPESCRIPT);
@@ -84,7 +91,9 @@ public final class Session implements AutoCloseable {
         timeline.record("command", Map.of("command", command.words()));
         final Process process = builder.start();
         timeline.process(process.toHandle());
-        return new Session(command, directory, typescript, process, timeline, audience);
+        final Session session = new Session(command, directory, typescript, process, timeline, audience, secrets);
+        timeline.terminal(session::shown);
+        return session;
     }
 
     /**
@@ -94,6 +103,7 @@ public final class Session implements AutoCloseable {
      * @throws CommandFailedException The text did not appear within the command's limit.
      */
     public void await(String text) throws IOException, InterruptedException, CommandFailedException {
+        timeline.terminal(this::shown);
         final long end = System.nanoTime() + command.limit().toNanos();
         while (true) {
             // Read after the look at the process, so that its last words are not missed.
@@ -135,6 +145,7 @@ public final class Session implements AutoCloseable {
     /** Types a text and presses Enter. */
     public void type(String text) throws IOException, InterruptedException {
         timeline.record("typed", Map.of("text", text));
+        timeline.terminal(this::shown);
         enter(text);
     }
 
@@ -142,12 +153,17 @@ public final class Session implements AutoCloseable {
     void answer(Command.Answer answer) throws IOException, InterruptedException, CommandFailedException {
         await(answer.question());
         timeline.record("answer", Map.of("question", answer.question(), "answer", answer.shown()));
+        if (answer.secret()) {
+            secrets.add(answer.text());
+        }
+        timeline.terminal(this::shown);
         enter(answer.text());
     }
 
     /** Presses keys that are no text, one after the other. A viewer gets time to read before. */
     public void press(String... keys) throws IOException, InterruptedException {
         audience.read();
+        timeline.terminal(this::shown);
         for (final String key : keys) {
             send(key);
             Thread.sleep(LOOK_AGAIN_MILLIS);
@@ -208,8 +224,24 @@ public final class Session implements AutoCloseable {
         }
         hook.cancel();
         view.close();
+        if (last == null) {
+            last = shown();
+        }
         Files.deleteIfExists(directory.resolve(TYPESCRIPT));
         Files.deleteIfExists(directory);
+    }
+
+    /** What a person could read at the terminal, also after it is closed. */
+    private String shown() {
+        final String closed = last;
+        if (closed != null) {
+            return closed;
+        }
+        try {
+            return "$ " + command + "\n" + secrets.hide(Typescript.readable(typescript.text()));
+        } catch (IOException ex) {
+            throw new UncheckedIOException("Cannot read the terminal of \"" + command + "\"", ex);
+        }
     }
 
     private static String size() throws IOException, InterruptedException {

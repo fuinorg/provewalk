@@ -52,6 +52,7 @@ final class RunProgress {
         created.addAll(earlier);
         resumed = true;
         timeline.record("resumed");
+        timeline.removeTerminal();
     }
 
     boolean resumed() {
@@ -113,6 +114,7 @@ final class RunProgress {
         save(RunStatus.STOPPED, null,
                 new Checkpoint.Stopped(call.moduleId(), call.step(), phase, reason, ownResults));
         timeline.record("stopped", Map.of("phase", phase, "reason", reason));
+        timeline.saveTerminal();
         return new RunResult.Stop(call, phase, reason, Optional.ofNullable(cause));
     }
 

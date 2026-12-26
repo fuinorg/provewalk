@@ -63,6 +63,11 @@ public final class RunFiles {
         return directory.resolve("timeline.jsonl");
     }
 
+    /** File with the last text of the terminal. Only a run that has stopped has it, if one of its modules used a terminal. */
+    public Path terminal() {
+        return directory.resolve("terminal.txt");
+    }
+
     /** File with the progress of the run. */
     public Path checkpoint() {
         return directory.resolve("checkpoint.json");

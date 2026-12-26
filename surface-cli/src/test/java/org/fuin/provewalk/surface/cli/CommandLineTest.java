@@ -52,6 +52,26 @@ class CommandLineTest {
     }
 
     @Test
+    void handsInWhatACommandWroteUntilItFailed() throws Exception {
+        final TerminalText terminal = new TerminalText();
+
+        CommandLine.recordedIn(terminal).run(Command.of("sh", "-c", "echo step; echo '\033[31mproblem' >&2; exit 3"));
+
+        assertThat(terminal.text()).as("both outputs, without colors").endsWith("\nstep\nproblem\n");
+    }
+
+    @Test
+    void handsInWhatACommandWroteUntilItsLimit() {
+        final TerminalText terminal = new TerminalText();
+
+        assertThatThrownBy(() -> CommandLine.recordedIn(terminal)
+                .run(Command.of("sh", "-c", "echo started; sleep 60").within(Duration.ofMillis(500))))
+                .as("the limit").isInstanceOf(CommandFailedException.class);
+
+        assertThat(terminal.text()).as("the output so far").endsWith("\nstarted\n");
+    }
+
+    @Test
     void doesNotWaitForABackgroundProcessThatKeepsTheOutputOpen() throws Exception {
         final CommandResult result =
                 commandLine.run(Command.of("sh", "-c", "sleep 5 & echo done").within(Duration.ofSeconds(4)));

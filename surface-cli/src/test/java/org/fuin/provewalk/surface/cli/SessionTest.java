@@ -55,6 +55,47 @@ class SessionTest {
     }
 
     @Test
+    void handsInTheTextOfTheTerminalWithoutATypedSecret() throws Exception {
+        final TerminalText terminal = new TerminalText();
+        // This program has the fault that it shows the secret.
+        final Command command = Command.of("sh", "-c", "printf '\\033[1mSecret?\\033[0m '; read a; echo \"got $a\"; exit 3")
+                .answeringSecretly("Secret?", "made-up-word");
+
+        CommandLine.recordedIn(terminal).run(command);
+
+        assertThat(terminal.text()).as("what a person could read").startsWith("$ sh -c").contains("Secret? ", "got (secret)")
+                .doesNotContain("made-up-word").doesNotContain("\u001b", "\r");
+    }
+
+    @Test
+    void hidesASecretThatALaterCommandShows() throws Exception {
+        final TerminalText terminal = new TerminalText();
+        final CommandLine commandLine = CommandLine.recordedIn(terminal);
+        commandLine.run(Command.of("sh", "-c", "printf 'Secret? '; stty -echo; read a").answeringSecretly("Secret?", "made-up-word"));
+
+        commandLine.run(Command.of("sh", "-c", "echo made-up-; echo made-up-word | cat"));
+
+        assertThat(terminal.text()).as("what the later command showed").endsWith("made-up-\n(secret)\n");
+    }
+
+    @Test
+    void theTerminalUsedLastCountsAlsoWhenAnotherIsStillOpen() throws Exception {
+        final TerminalText terminal = new TerminalText();
+        final CommandLine commandLine = CommandLine.recordedIn(terminal);
+        final Session session = commandLine.open(Command.of("sh", "-c", "echo up; read a; echo \"got $a\"; sleep 30"));
+        session.await("up");
+        assertThat(terminal.text()).as("a program that is still open").endsWith("up\n");
+
+        commandLine.run(Command.of("echo", "later"));
+        assertThat(terminal.text()).as("the later command").endsWith("\nlater\n");
+        session.type("back");
+        session.await("got back");
+        session.close();
+
+        assertThat(terminal.text()).as("back at the first one, which is closed by now").endsWith("got back\n");
+    }
+
+    @Test
     void doesNotFindATextASecondTime() throws Exception {
         try (Session session = CommandLine.unrecorded()
                 .open(Command.of("sh", "-c", "echo once; sleep 30").within(Duration.ofMillis(700)))) {

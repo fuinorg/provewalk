@@ -9,6 +9,7 @@ Release notes for Provewalk.
 - Core: module contract, journey validation, runner, checkpoint, and timeline
 - IntelliJ surface: starts an IDE with the plugins under test and works with it. A presentation records its screen for a video
 - Desktop surface, first for Flutter apps on Linux: works with the app as it is shipped
+- A run that stops keeps the last text of its terminal in `terminal.txt`
 - CLI surface, and the `provewalk` command with `check`, `run`, `present`, `resume`, and `clean`
 - Video: `provewalk render` makes narrated videos from a recorded run
 - Example project, and a guide for testing your own software and making a video of it

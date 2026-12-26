@@ -71,6 +71,33 @@ class RunnerTest {
     }
 
     @Test
+    void savesTheLastTextOfTheTerminalOnlyIfTheRunStops() throws Exception {
+        // The cut goes through a character of two halves.
+        sample.terminal = "\uD83D\uDE00" + "x".repeat(JsonTimeline.LONGEST_TERMINAL - 11) + "the reason";
+        assertThat(run(ONE_VARIANT).get(0).files().terminal()).as("a run that passed").doesNotExist();
+
+        sample.store.clear();
+        sample.approvalIsLost = true;
+        final RunResult stopped = run(ONE_VARIANT).get(0);
+
+        assertThat(stopped.files().terminal()).as("the end of the last text, and whose it is").content()
+                .startsWith("Module approve-document\n").endsWith("xthe reason")
+                .hasSizeLessThan(JsonTimeline.LONGEST_TERMINAL + 100);
+    }
+
+    @Test
+    void aTerminalThatCannotBeReadDoesNotChangeTheResult() throws Exception {
+        sample.approvalIsLost = true;
+        sample.unreadable = true;
+
+        final RunResult stopped = run(ONE_VARIANT).get(0);
+
+        assertStop(stopped, "approve-document", Phase.OUTCOME, "status: expected APPROVED but was WAITING");
+        assertThat(stopped.files().timeline()).as("the timeline says why the text is missing").content()
+                .contains("terminal-lost").contains("the terminal is gone");
+    }
+
+    @Test
     void missingEntryStopsBeforeTheAction() throws Exception {
         sample.store.put("report", "DRAFT");
 

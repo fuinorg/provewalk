@@ -34,7 +34,8 @@ are no other commands: some documents also describe what is planned.
 1. **Change nothing yet.** What the journey created is still there, and `clean` would remove the evidence. Only what the
    run itself had open, such as an IDE or a window, is closed.
 2. **Read `runs/<run>/checkpoint.json`**: `stopped` names the module, the phase and the reason with the expected and the
-   actual value. `timeline.jsonl` beside it says what happened when.
+   actual value. `timeline.jsonl` beside it says what happened when, and `terminal.txt` has the last text of the terminal if a
+   module used one. It may show whatever a command printed.
 3. **Find out where the cause lies**: in the product, in the module, in the environment or in a service outside. The step
    that failed is where it was noticed, not always where it began. Look at the product's real state with its own commands.
 4. **Fix the cause at its place.** A module never works around a fault of the product; that is reported to the product.

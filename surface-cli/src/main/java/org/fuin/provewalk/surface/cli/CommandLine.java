@@ -100,7 +100,7 @@ public final class CommandLine {
             if (process.isAlive()) {
                 end(process);
             }
-            final String shown = "$ " + command + "\n" + secrets.hide(Typescript.readable(read(out) + read(err)));
+            final String shown = "$ " + command + "\n" + secrets.hideInDrawn(read(out)) + secrets.hideInDrawn(read(err));
             timeline.terminal(() -> shown);
         }
         timeline.record("command-ended", Map.of("exitCode", process.exitValue()));

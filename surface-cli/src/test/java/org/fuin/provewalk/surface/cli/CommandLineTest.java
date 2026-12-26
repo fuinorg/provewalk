@@ -2,6 +2,7 @@ package org.fuin.provewalk.surface.cli;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -58,6 +59,25 @@ class CommandLineTest {
         CommandLine.recordedIn(terminal).run(Command.of("sh", "-c", "echo step; echo '\033[31mproblem' >&2; exit 3"));
 
         assertThat(terminal.text()).as("both outputs, without colors").endsWith("\nstep\nproblem\n");
+    }
+
+    @Test
+    void handsInARedrawnLineOnlyAsItWasLeft() throws Exception {
+        final TerminalText terminal = new TerminalText();
+
+        CommandLine.recordedIn(terminal).run(Command.of("printf", "the reason\\n0 %%\\r50 %%\\r100 %%\\r\\n"
+                + "\\0337\\033[24;0fProgress: 7 %%\\0338next\\r\\n\\033[5;1Habove\\r\\033[6;1Hbelow\\n"));
+
+        assertThat(terminal.text()).as("each line as it was drawn last")
+                .endsWith("\nthe reason\n100 %\nnext\n\nabove\nbelow\n");
+    }
+
+    @Test
+    void readsAVeryLongLineQuickly() {
+        final String line = "x".repeat(2_000_000) + "\u001b7".repeat(100_000);
+
+        assertThat(assertTimeoutPreemptively(Duration.ofSeconds(20), () -> Typescript.drawnLast(line))).as("nothing was drawn again")
+                .startsWith("xxx").hasSizeGreaterThanOrEqualTo(2_000_000);
     }
 
     @Test

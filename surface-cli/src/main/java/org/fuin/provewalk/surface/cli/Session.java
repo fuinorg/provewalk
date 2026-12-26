@@ -242,7 +242,7 @@ public final class Session implements AutoCloseable {
             return closed;
         }
         try {
-            return "$ " + command + "\n" + secrets.hide(Typescript.readable(typescript.text()));
+            return "$ " + command + "\n" + secrets.hideInDrawn(typescript.written());
         } catch (IOException ex) {
             throw new UncheckedIOException("Cannot read the terminal of \"" + command + "\"", ex);
         }

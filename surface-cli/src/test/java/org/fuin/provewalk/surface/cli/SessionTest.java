@@ -68,6 +68,17 @@ class SessionTest {
     }
 
     @Test
+    void hidesASecretThatIsDrawnInPieces() throws Exception {
+        final TerminalText terminal = new TerminalText();
+        final CommandLine commandLine = CommandLine.recordedIn(terminal);
+        commandLine.run(Command.of("sh", "-c", "printf 'Secret? '; stty -echo; read a").answeringSecretly("Secret?", "made-up-word"));
+
+        commandLine.run(Command.of("printf", "made-\\rup-word\\n"));
+
+        assertThat(terminal.text()).as("no piece of it is left").endsWith("\n(secret)\n");
+    }
+
+    @Test
     void hidesASecretThatALaterCommandShows() throws Exception {
         final TerminalText terminal = new TerminalText();
         final CommandLine commandLine = CommandLine.recordedIn(terminal);

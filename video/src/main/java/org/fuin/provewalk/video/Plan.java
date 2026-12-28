@@ -23,10 +23,11 @@ record Plan(List<Recording.Written> written, List<Double> starts, List<Skipped> 
 
     private static final double AFTER_SPEECH = 0.9;
 
-    private static final double LONGEST_PAUSE = 1.5;
+    /** A picture that stands still longer is shortened if nobody speaks. */
+    static final double LONGEST_PAUSE = 1.5;
 
     /** Waiting is never shortened to less. */
-    private static final double SHORTEST_WAIT = 5;
+    private static final double SHORTEST_WAIT = 3;
 
     /** Less shortening than this is not worth telling. */
     private static final double TOLD = 0.7;
@@ -72,20 +73,24 @@ record Plan(List<Recording.Written> written, List<Double> starts, List<Skipped> 
             final double begin = now;
             starts.add(begin);
             final double need = BEFORE_SPEECH + scene.speech() + AFTER_SPEECH;
-            // Whether the other screen stands still cannot be seen from what is written.
             scene.spans().stream().filter(span -> !span.waiting && span.screen == null)
                     .forEach(span -> span.shortenPauses(LONGEST_PAUSE));
-            final double watching = scene.spans().stream().filter(span -> !span.waiting).mapToDouble(Span::length).sum();
-            final double waiting = scene.spans().stream().filter(span -> span.waiting).mapToDouble(Span::length).sum();
-            final double shortest = scene.spans().stream().filter(span -> span.waiting).mapToDouble(Plan::shortest).sum();
+            final double watching = scene.spans().stream().filter(span -> !span.waiting && !span.still)
+                    .mapToDouble(Span::length).sum();
+            final double shortest = scene.spans().stream().filter(span -> span.waiting || span.still)
+                    .mapToDouble(Plan::shortest).sum();
             final double typed = watching > 0
                     ? Math.min(1, Math.max(1 / scene.typing(), (need - shortest) / watching)) : 1;
-            // The speech decides how much of the waiting is left.
+            // The speech decides how much is left, first of a picture that stands still and then of the waiting.
             final double spare = Math.max(0, need - watching * typed - shortest);
-            final double kept = waiting > shortest ? Math.min(1, spare / (waiting - shortest)) : 1;
+            final double still = shortened(scene.spans().stream().filter(span -> span.still).toList());
+            final double waiting = shortened(scene.spans().stream().filter(span -> span.waiting).toList());
+            final double keptStill = still > 0 ? Math.min(1, spare / still) : 1;
+            final double keptWaiting = waiting > 0 ? Math.min(1, Math.max(0, spare - still) / waiting) : 1;
             for (final Span span : scene.spans()) {
-                final double length = span.waiting
-                        ? shortest(span) + kept * (span.length() - shortest(span)) : span.length() * typed;
+                final double length = span.waiting || span.still
+                        ? shortest(span) + (span.still ? keptStill : keptWaiting) * (span.length() - shortest(span))
+                        : span.length() * typed;
                 final double factor = span.length() > 0 ? length / span.length() : 1;
                 final double start = now;
                 span.written.forEach(each -> written.add(
@@ -111,6 +116,11 @@ record Plan(List<Recording.Written> written, List<Double> starts, List<Skipped> 
     }
 
     private static double shortest(Span span) {
-        return Math.min(span.length(), SHORTEST_WAIT);
+        return Math.min(span.length(), span.still ? LONGEST_PAUSE : SHORTEST_WAIT);
+    }
+
+    /** How many seconds could be left out at most. */
+    private static double shortened(List<Span> spans) {
+        return spans.stream().mapToDouble(span -> span.length() - shortest(span)).sum();
     }
 }

@@ -3,6 +3,7 @@ package org.fuin.provewalk.video;
 import java.awt.Point;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalDouble;
 import java.util.regex.Pattern;
@@ -20,6 +21,17 @@ record RecordedJourney(List<Recording.Written> before, List<List<Span>> steps, O
 
     private static final Pattern MARK = Pattern.compile("end|screen( [a-z0-9-]{1,30})?|terminal|waiting|watching|clock [0-9]{1,18}"
             + "|step [0-9]{1,9}|click -?[0-9]{1,9} -?[0-9]{1,9}");
+
+    /**
+     * Finds out where the other screens stand still.
+     *
+     * @param stills When nothing moves on the screen with this name, in the time of the recording of the terminal.
+     */
+    RecordedJourney divided(Map<String, List<Span.Still>> stills) {
+        return new RecordedJourney(before, steps.stream().map(spans -> spans.stream()
+                .flatMap(span -> span.divided(stills.getOrDefault(Objects.requireNonNullElse(span.screen, ""), List.of())).stream())
+                .toList()).toList(), clock);
+    }
 
     static RecordedJourney of(List<Recording.Event> events) throws VideoRefusedException {
         final List<Recording.Written> before = new ArrayList<>();

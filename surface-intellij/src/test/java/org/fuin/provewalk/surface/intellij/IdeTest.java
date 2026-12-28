@@ -242,6 +242,11 @@ class IdeTest {
         }
 
         @Override
+        public void open(Path file, int line) {
+            field = file + ":" + line;
+        }
+
+        @Override
         public void pointAt(Point point) {
             pointed.add(point);
         }

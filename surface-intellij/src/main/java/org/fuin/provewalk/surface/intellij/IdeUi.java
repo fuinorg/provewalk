@@ -39,6 +39,9 @@ public interface IdeUi extends AutoCloseable {
     /** Invokes an action that opens a dialog, and does not wait for either. */
     void openDialog(String id) throws IdeFailedException, InterruptedException;
 
+    /** Opens a file in the editor at a line, as the IDE's own command does. The first line is 1. */
+    void open(Path file, int line) throws IOException, IdeFailedException, InterruptedException;
+
     /** Moves the pointer to a place on the screen. */
     void pointAt(Point point) throws IdeFailedException, InterruptedException;
 

@@ -36,6 +36,7 @@ recording say where each step begins and when the viewer waits.
 A surface with a screen of its own, such as an IDE, records that screen itself. This recording is put into the directory of
 the run as `recording.mkv`. It is 1920 x 900 pixels, and its times are those of the clock. The video turns to it where the
 marks say so and shows it in its own size, with a circle around each click. Skipped waiting is marked as in the terminal.
+Where nothing moves, the picture stays until the speech has ended, and 1.5 seconds if nobody speaks.
 
 A journey with several such screens gives each a name with `Viewer.at(name)`. Its recording is then `recording-<name>.mkv`.
 

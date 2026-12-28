@@ -89,6 +89,7 @@ and the command itself runs in this terminal and writes to it directly. A projec
 such as a command that shows a result to the viewer. The outcome is still verified by the readers.
 
 **Waiting periods**, such as an IDE starting, are shortened in the rendering. The video shows that time was skipped.
+A window in which nothing moves for longer than 1.5 seconds is shortened, too, as far as nobody speaks meanwhile.
 
 ## 5. Timeline
 

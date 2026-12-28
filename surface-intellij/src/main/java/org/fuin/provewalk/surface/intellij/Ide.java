@@ -127,6 +127,13 @@ public final class Ide implements AutoCloseable {
         ui.invokeAction(id);
     }
 
+    /** Opens a file in the editor at a line. The first one is 1. What it then shows can be awaited in the editor. */
+    public void open(Path file, int line) throws IOException, IdeFailedException, InterruptedException {
+        requireNoOtherDialog("");
+        timeline.record("ide-open", Map.of("file", String.valueOf(file.getFileName()), "line", line));
+        ui.open(file, line);
+    }
+
     /**
      * Invokes an action that opens a dialog. It returns at once, so what the person does next has to wait for a control that
      * only this dialog has. A control named by its class, such as {@code JButton}, says nothing about which dialog it is.

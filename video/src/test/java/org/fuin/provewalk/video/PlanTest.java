@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.assertj.core.data.Offset;
 import org.fuin.provewalk.core.RecordingMark;
 import org.fuin.provewalk.core.VideoRefusedException;
@@ -97,6 +98,28 @@ class PlanTest {
         assertThat(plan.clicks()).as("the click").singleElement()
                 .satisfies(click -> assertThat(click.at()).isEqualTo(2.5 + 4, EXACT));
         assertThat(plan.returns()).as("back at the terminal").containsExactly(plan.otherScreen().get(0).end());
+    }
+
+    @Test
+    void stillPictureOfAnotherScreenIsShortenedToWhatTheSpeechNeeds() throws Exception {
+        wrote(0, RecordingMark.step(1) + RecordingMark.SCREEN);
+        wrote(4, RecordingMark.click(7, 9));
+        wrote(8, RecordingMark.END);
+
+        // Something moves until 1 s and between 6 s and 7 s.
+        final RecordedJourney recorded = recorded().divided(
+                Map.of("", List.of(new Span.Still(1, 6), new Span.Still(7, Double.MAX_VALUE))));
+        final Plan silent = Plan.of(recorded.before(), List.of(new Plan.Scene(recorded.steps().get(0), 0.1, 1)));
+        final Plan told = Plan.of(recorded.before(), List.of(new Plan.Scene(recorded.steps().get(0), 8.7, 1)));
+
+        assertThat(silent.length()).as("1 s, 1.5 s to the click, 1.5 s after it, 1 s, and 1.5 s")
+                .isEqualTo(1 + 6.5 + 1.5, EXACT);
+        assertThat(silent.clicks()).as("the click").singleElement()
+                .satisfies(click -> assertThat(click.at()).isEqualTo(1 + 2.5, EXACT));
+        assertThat(silent.otherScreen()).as("the last part").last()
+                .satisfies(shown -> assertThat(shown.from()).isEqualTo(7, EXACT));
+        assertThat(silent.skipped()).as("nothing passes faster to the eye").isEmpty();
+        assertThat(told.length()).as("the picture stays while somebody speaks").isEqualTo(1 + 10 + 1.5, EXACT);
     }
 
     @Test

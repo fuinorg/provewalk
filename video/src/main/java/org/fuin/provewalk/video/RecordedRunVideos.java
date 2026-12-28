@@ -71,6 +71,7 @@ public final class RecordedRunVideos implements VideoMaker {
         final Path timing = recorded(run, ".timing");
         final Path explanations = Objects.requireNonNull(journey.file().toAbsolutePath().getParent(), "A file has a directory");
         final List<Path> videos = new ArrayList<>();
+        @Nullable Map<String, List<Span.Still>> stills = null;
         try {
             final List<String> languages = Explanations.check(journey);
             if (languages.isEmpty()) {
@@ -79,11 +80,15 @@ public final class RecordedRunVideos implements VideoMaker {
             for (final String language : languages) {
                 final Explanation explanation = Explanations.read(journey, language);
                 // Planning changes the recording, so every language reads it anew. It is checked before speech is paid for.
-                final RecordedJourney recorded = RecordedJourney.of(Recording.read(out, timing));
+                RecordedJourney recorded = RecordedJourney.of(Recording.read(out, timing));
                 if (recorded.steps().size() != explanation.steps()) {
                     throw new VideoRefusedException("The recording has " + recorded.steps().size() + " steps, but "
                             + explanation.steps() + " are explained");
                 }
+                if (stills == null) {
+                    stills = stills(run, recorded);
+                }
+                recorded = recorded.divided(stills);
                 final Narrator narrator = Narrator.of(explanations, language, providers,
                         run.directory().toAbsolutePath().resolveSibling("speech"));
                 final List<Path> speeches = new ArrayList<>();
@@ -99,6 +104,29 @@ public final class RecordedRunVideos implements VideoMaker {
             throw new VideoRefusedException(String.valueOf(ex.getMessage()));
         }
         return videos;
+    }
+
+    /** When nothing moves on each screen but the terminal, in the time of the terminal's recording. */
+    private static Map<String, List<Span.Still>> stills(RunFiles run, RecordedJourney recorded)
+            throws IOException, InterruptedException, VideoRefusedException {
+        final Map<String, List<Span.Still>> stills = new HashMap<>();
+        for (final Span span : recorded.steps().stream().flatMap(List::stream).toList()) {
+            if (span.screen != null && !stills.containsKey(span.screen)) {
+                final Path file = recorded(run, ending(span.screen));
+                final double begin = Media.begin(file) - clock(recorded);
+                stills.put(span.screen, Media.stills(file).stream()
+                        .map(still -> new Span.Still(begin + still.begin(), begin + still.end())).toList());
+            }
+        }
+        return stills;
+    }
+
+    private static String ending(String screen) {
+        return screen.isEmpty() ? ".mkv" : "-" + screen + ".mkv";
+    }
+
+    private static double clock(RecordedJourney recorded) throws VideoRefusedException {
+        return recorded.clock().orElseThrow(() -> new VideoRefusedException("The recording does not say what time it was"));
     }
 
     private static void make(RunFiles run, String language, Explanation explanation, List<Path> speeches,
@@ -218,9 +246,8 @@ public final class RecordedRunVideos implements VideoMaker {
             try {
                 for (final Plan.Shown shown : plan.otherScreen()) {
                     if (!screens.containsKey(shown.screen())) {
-                        final String ending = shown.screen().isEmpty() ? ".mkv" : "-" + shown.screen() + ".mkv";
-                        screens.put(shown.screen(), new OtherScreen(recorded(run, ending), recorded.clock().orElseThrow(
-                                () -> new VideoRefusedException("The recording does not say what time it was"))));
+                        screens.put(shown.screen(),
+                                new OtherScreen(recorded(run, ending(shown.screen())), clock(recorded)));
                     }
                 }
             } catch (IOException | InterruptedException | VideoRefusedException | RuntimeException ex) {

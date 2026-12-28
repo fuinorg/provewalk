@@ -67,6 +67,9 @@ public final class RunningIde implements IdeUi {
     /** An IDE saves its state when it ends. It took 4 s. */
     private static final Duration END_LIMIT = Duration.ofSeconds(30);
 
+    /** The IDE's own command hands the file over to the open IDE. */
+    private static final Duration OPEN_LIMIT = Duration.ofSeconds(30);
+
     private static final long LOOK_AGAIN_MILLIS = 250;
 
     private final Processes processes;
@@ -77,11 +80,19 @@ public final class RunningIde implements IdeUi {
 
     private final RemoteControl control;
 
-    private RunningIde(Processes processes, Process process, Optional<Process> recorder, RemoteControl control) {
+    /** The IDE's own command for the open IDE, without its arguments. */
+    private final ProcessBuilder command;
+
+    private final String launcher;
+
+    private RunningIde(Processes processes, Process process, Optional<Process> recorder, RemoteControl control,
+            ProcessBuilder command, String launcher) {
         this.processes = processes;
         this.process = process;
         this.recorder = recorder;
         this.control = control;
+        this.command = command;
+        this.launcher = launcher;
     }
 
     /** Programs that must be installed besides the IDE. */
@@ -121,7 +132,13 @@ public final class RunningIde implements IdeUi {
             builder.environment().put("IDEA_VM_OPTIONS", profile.vmOptions().toString());
             final Process process = builder.start();
             processes.add(process);
-            final RunningIde ide = new RunningIde(processes, process, recorder, connect(process, profile, installation));
+            // It finds the open IDE by its configuration. The other options have the port of the remote control, which is taken.
+            final ProcessBuilder command = new ProcessBuilder().redirectErrorStream(true)
+                    .redirectOutput(directory.resolve("command.out").toFile());
+            VirtualDisplay.useOnly(display, command);
+            command.environment().put("IDEA_PROPERTIES", profile.properties().toString());
+            final RunningIde ide = new RunningIde(processes, process, recorder, connect(process, profile, installation), command,
+                    installation.launcher().toString());
             try {
                 ide.requireOwnScreen();
             } catch (IdeFailedException | InterruptedException | RuntimeException ex) {
@@ -372,6 +389,19 @@ public final class RunningIde implements IdeUi {
     }
 
     /** An action that opens a dialog only returns when the dialog is closed, so there it must not be done now. */
+    @Override
+    public void open(Path file, int line) throws IOException, IdeFailedException, InterruptedException {
+        requireAlive();
+        final Process opening = command.command(launcher, "--line", String.valueOf(line), file.toString()).start();
+        if (!opening.waitFor(OPEN_LIMIT.toSeconds(), TimeUnit.SECONDS)) {
+            opening.destroyForcibly();
+            throw new IdeFailedException("The IDE did not open " + file + " within " + OPEN_LIMIT.toSeconds() + " s");
+        }
+        if (opening.exitValue() != 0) {
+            throw new IdeFailedException("The IDE did not open " + file + " but ended with exit code " + opening.exitValue());
+        }
+    }
+
     private static Remote execute(Session session, String id, boolean now) throws IdeFailedException, InterruptedException {
         final Remote manager = remote(session.statically(Dispatcher.EDT, null, ACTIONS, "getInstance"));
         final Object action = session.on(Dispatcher.EDT, manager, null, ACTIONS, "getAction", id);

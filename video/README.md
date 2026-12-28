@@ -37,6 +37,8 @@ A surface with a screen of its own, such as an IDE, records that screen itself. 
 the run as `recording.mkv`. It is 1920 x 900 pixels, and its times are those of the clock. The video turns to it where the
 marks say so and shows it in its own size, with a circle around each click. Skipped waiting is marked as in the terminal.
 
+A journey with several such screens gives each a name with `Viewer.at(name)`. Its recording is then `recording-<name>.mkv`.
+
 The explanation stands above the picture, since players show subtitles at the bottom. That part of the video stays empty.
 
 ## Good to know

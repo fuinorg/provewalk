@@ -130,6 +130,33 @@ class RecordedRunVideosTest {
     }
 
     @Test
+    void turnsFromOneScreenToAnother() throws Exception {
+        assumeTrue(Stream.of("ffmpeg", "ffprobe").allMatch(RecordedRunVideosTest::isInstalled), "ffmpeg is not installed");
+        for (final String screen : List.of("blue", "lime")) {
+            assertThat(new ProcessBuilder("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=" + screen + ":s=1920x900:r=25:d=2",
+                    "-c:v", "libx264rgb", run.resolve("recording-" + screen + ".mkv").toString()).inheritIO().start().waitFor())
+                    .as("the recording of a screen").isZero();
+        }
+        final String first = RecordingMark.clock(Instant.EPOCH) + RecordingMark.step(1) + RecordingMark.screen("blue");
+        final String second = RecordingMark.step(2) + RecordingMark.screen("lime");
+        Files.writeString(run.resolve("recording.out"), "Script started\n" + first + second + RecordingMark.END);
+        Files.writeString(run.resolve("recording.timing"),
+                "0 " + first.length() + "\n0.8 " + second.length() + "\n1 " + RecordingMark.END.length() + "\n");
+
+        make(new ArrayList<>());
+
+        final int middle = Pictures.HEIGHT / 2;
+        assertThat(ImageIO.read(run.resolve("pictures/tour.en-01.png").toFile()).getRGB(900, middle) & 0x00f0f0)
+                .as("the first screen").isEqualTo(0x0000f0);
+        assertThat(ImageIO.read(run.resolve("pictures/tour.en-02.png").toFile()).getRGB(900, middle) & 0x00f0f0)
+                .as("the second screen").isEqualTo(0x00f000);
+
+        Files.delete(run.resolve("recording-lime.mkv"));
+        assertThatThrownBy(() -> make(new ArrayList<>())).as("a screen that was not recorded")
+                .isInstanceOf(VideoRefusedException.class).hasMessageContaining("recording-lime.mkv is missing");
+    }
+
+    @Test
     void failedVideoLeavesTheOldOne() throws Exception {
         assumeTrue(Stream.of("ffmpeg", "ffprobe").allMatch(RecordedRunVideosTest::isInstalled), "ffmpeg is not installed");
         final Path video = Files.writeString(run.resolve("tour.en.mp4"), "old");

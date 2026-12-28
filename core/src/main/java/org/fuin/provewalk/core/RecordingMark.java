@@ -49,6 +49,18 @@ public final class RecordingMark {
         return mark("click " + x + " " + y);
     }
 
+    /**
+     * From now on, the viewer sees one of several other screens, each with a recording of its own.
+     *
+     * @param name Lower case letters, digits and hyphens.
+     */
+    public static String screen(String name) {
+        if (!name.matches("[a-z0-9-]{1,30}")) {
+            throw new IllegalArgumentException("A screen cannot have the name \"" + name + "\"");
+        }
+        return mark("screen " + name);
+    }
+
     /** An operating system command with a number that no terminal knows, which terminals ignore. */
     private static String mark(String content) {
         return "\u001b]7391;provewalk " + content + "\u0007";

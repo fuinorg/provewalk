@@ -18,7 +18,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Reads what an app tells screen readers. What a Flutter app shows is embedded below a "filler", which is never asked for
- * its place: it would ask its own process and wait for itself.
+ * its place: it would ask its own process and wait for itself. Of a browser it reads the page, not the bars around it.
  */
 final class AccessibilityElements implements ElementSource {
 
@@ -31,6 +31,9 @@ final class AccessibilityElements implements ElementSource {
     private static final String TEXT = TYPE + "Text";
 
     private static final String FILLER = "filler";
+
+    /** The page in a browser. */
+    private static final String PAGE = "document web";
 
     /** Where the bus says that there is no object. */
     private static final String NOTHING = "/org/a11y/atspi/null";
@@ -225,11 +228,13 @@ final class AccessibilityElements implements ElementSource {
         List<Node> receive() throws IOException, UnansweredException, InterruptedException {
             roleName = role.await().get(0).toString();
             final boolean embeds = !node.embedded && roleName.equals(FILLER);
+            final boolean page = !node.embedded && roleName.equals(PAGE);
             for (final Reference child : references(children)) {
+                // Only for Flutter: Firefox ends at once when it is told of a frame.
                 if (embeds) {
                     frame(child);
                 }
-                node.children.add(new Node(child, node.embedded || embeds));
+                node.children.add(new Node(child, node.embedded || embeds || page));
             }
             if (interfaces != null) {
                 final List<?> known = list(interfaces.await().get(0));

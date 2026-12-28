@@ -176,6 +176,21 @@ class AppTest {
                 RecordingMark.WAITING + RecordingMark.SCREEN + RecordingMark.WATCHING + RecordingMark.click(20, 15));
     }
 
+    @Test
+    void tellsARecordingWhichOfSeveralScreensTheViewerSees() throws Exception {
+        screen.looks.add(List.of(button("Start", 10)));
+        final ByteArrayOutputStream marks = new ByteArrayOutputStream();
+        final Viewer viewer = Viewer.of(new PrintStream(marks, true, StandardCharsets.UTF_8), directory.resolve("screen.mkv"),
+                Duration.ZERO, Duration.ZERO).at("browser");
+
+        app(viewer).awaitReady("the button", Element.button("Start"), SOON);
+
+        assertThat(marks.toString(StandardCharsets.UTF_8)).as("the marks").contains(RecordingMark.screen("browser"))
+                .doesNotContain(RecordingMark.SCREEN);
+        assertThat(viewer.file()).as("the recording of this screen").contains(directory.resolve("screen-browser.mkv"));
+        assertThat(Viewer.NOBODY.at("browser").file()).as("nobody watches").isEmpty();
+    }
+
     private App app(Viewer viewer) {
         return new App(screen, (event, details) -> saved.add(event + " " + details), directory, viewer, Duration.ofMillis(1));
     }

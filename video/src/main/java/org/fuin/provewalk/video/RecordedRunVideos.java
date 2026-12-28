@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -24,7 +25,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Makes videos from the recording that lies in the directory of a run: {@code recording.out} and {@code recording.timing} of
- * the terminal, and {@code recording.mkv} if the journey also shows another screen.
+ * the terminal, {@code recording.mkv} if the journey also shows another screen, and
+ * {@code recording-<name>.mkv} for each screen with a name.
  */
 public final class RecordedRunVideos implements VideoMaker {
 
@@ -121,9 +123,9 @@ public final class RecordedRunVideos implements VideoMaker {
         try {
             Files.writeString(chapters, Subtitles.chapters(explanation.title(), words.voice(), parts, plan));
             final List<Double> heard = plan.starts().stream().map(start -> start + Plan.BEFORE_SPEECH).toList();
-            try (OtherScreen other = otherScreen(run, recorded, plan);
+            try (OtherScreens others = new OtherScreens(run, recorded, plan);
                     Encoder encoder = new Encoder(video, subtitles, chapters, speeches, heard, plan.length(), language)) {
-                draw(explanation, plan, words.skipped(), other, encoder, step -> pictures.resolve(
+                draw(explanation, plan, words.skipped(), others, encoder, step -> pictures.resolve(
                         String.format(Locale.ROOT, "%s-%02d.png", name, step)));
                 encoder.finish();
             }
@@ -138,7 +140,7 @@ public final class RecordedRunVideos implements VideoMaker {
         Path of(int number);
     }
 
-    private static void draw(Explanation explanation, Plan plan, String skipping, @Nullable OtherScreen other,
+    private static void draw(Explanation explanation, Plan plan, String skipping, OtherScreens others,
             Encoder encoder, PictureNames names) throws IOException, VideoRefusedException {
         final Pictures pictures = new Pictures(explanation.title());
         final List<Explanation.Part> parts = explanation.parts();
@@ -168,8 +170,9 @@ public final class RecordedRunVideos implements VideoMaker {
                     .filter(click -> click.at() <= now && now - click.at() < Pictures.CLICK_SECONDS)
                     .map(click -> new Pictures.Ring((now - click.at()) / Pictures.CLICK_SECONDS, click.point().x, click.point().y))
                     .toList();
-            final List<Object> next = List.of(told, screen == null, rings);
-            if (screen != null && other != null) {
+            final List<Object> next = List.of(told, screen == null ? "terminal" : "screen " + screen.screen(), rings);
+            if (screen != null) {
+                final OtherScreen other = others.named(screen.screen());
                 final double passed = screen.end() > screen.begin()
                         ? Math.min(1, (now - screen.begin()) / (screen.end() - screen.begin())) : 1;
                 if (other.show(screen.from() + passed * (screen.to() - screen.from())) || !next.equals(shown)) {
@@ -204,13 +207,35 @@ public final class RecordedRunVideos implements VideoMaker {
         return plan.returns().stream().anyMatch(time -> end <= time && time <= now) ? null : last;
     }
 
-    private static @Nullable OtherScreen otherScreen(RunFiles run, RecordedJourney recorded, Plan plan)
-            throws IOException, InterruptedException, VideoRefusedException {
-        if (plan.otherScreen().isEmpty()) {
-            return null;
+    /** The recordings of all screens but the terminal that a video shows. */
+    private static final class OtherScreens implements AutoCloseable {
+
+        private final Map<String, OtherScreen> screens = new HashMap<>();
+
+        OtherScreens(RunFiles run, RecordedJourney recorded, Plan plan)
+                throws IOException, InterruptedException, VideoRefusedException {
+            try {
+                for (final Plan.Shown shown : plan.otherScreen()) {
+                    if (!screens.containsKey(shown.screen())) {
+                        final String ending = shown.screen().isEmpty() ? ".mkv" : "-" + shown.screen() + ".mkv";
+                        screens.put(shown.screen(), new OtherScreen(recorded(run, ending), recorded.clock().orElseThrow(
+                                () -> new VideoRefusedException("The recording does not say what time it was"))));
+                    }
+                }
+            } catch (IOException | InterruptedException | VideoRefusedException | RuntimeException ex) {
+                close();
+                throw ex;
+            }
         }
-        return new OtherScreen(recorded(run, ".mkv"), recorded.clock().orElseThrow(
-                () -> new VideoRefusedException("The recording does not say what time it was")));
+
+        OtherScreen named(String name) {
+            return Objects.requireNonNull(screens.get(name), name);
+        }
+
+        @Override
+        public void close() {
+            screens.values().forEach(OtherScreen::close);
+        }
     }
 
     private static Path recorded(RunFiles run, String ending) throws VideoRefusedException {

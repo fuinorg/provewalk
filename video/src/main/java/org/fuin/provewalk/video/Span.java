@@ -3,6 +3,7 @@ package org.fuin.provewalk.video;
 import java.awt.Point;
 import java.util.ArrayList;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /** A part of a step in which the viewer either watches or waits, and sees either the terminal or another screen. */
 final class Span {
@@ -13,7 +14,8 @@ final class Span {
 
     final boolean waiting;
 
-    final boolean otherScreen;
+    /** The name of the other screen, which is empty if there is only one, or null for the terminal. */
+    final @Nullable String screen;
 
     final double begin;
 
@@ -23,9 +25,9 @@ final class Span {
 
     final List<Click> clicks = new ArrayList<>();
 
-    Span(boolean waiting, boolean otherScreen, double begin) {
+    Span(boolean waiting, @Nullable String screen, double begin) {
         this.waiting = waiting;
-        this.otherScreen = otherScreen;
+        this.screen = screen;
         this.begin = begin;
         this.end = begin;
     }

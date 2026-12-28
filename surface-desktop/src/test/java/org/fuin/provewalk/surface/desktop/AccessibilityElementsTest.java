@@ -43,6 +43,18 @@ class AccessibilityElementsTest {
     }
 
     @Test
+    void readsThePageInABrowserAndNotItsBars() throws Exception {
+        desktop.add("/app", "application", "Firefox", 0, "/window");
+        desktop.add("/window", "frame", "A page - Firefox", 0, "/bar", "/page");
+        desktop.add("/bar", "tool bar", "Navigation", 0);
+        desktop.add("/page", "document web", "A page", 0, "/link");
+        desktop.add("/link", "link", "More", 0);
+
+        assertThat(elements.elements()).as("what the page shows").containsExactly(element("link", "More", "", Set.of()));
+        assertThat(desktop.asked).as("Firefox would end").doesNotContain("Embedded /link");
+    }
+
+    @Test
     void takesThePartOfTheWindowBeforeItAsksForAPlace() throws Exception {
         desktop.showsView();
 

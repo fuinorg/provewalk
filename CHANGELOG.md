@@ -11,7 +11,9 @@ Release notes for Provewalk.
 - IntelliJ surface: `Ide.fill` replaces the text of a field
 - Desktop surface, first for Flutter apps on Linux: works with the app as it is shipped
 - Desktop surface: pastes and types what must not be saved with the run, presses keys, and turns the wheel
+- Desktop surface: reads the page in a browser
 - A run that stops keeps the last text of its terminal in `terminal.txt`
 - CLI surface, and the `provewalk` command with `check`, `run`, `present`, `resume`, and `clean`
 - Video: `provewalk render` makes narrated videos from a recorded run
+- Video: a journey can show several programs with windows, each on a screen of its own
 - Example project, and a guide for testing your own software and making a video of it

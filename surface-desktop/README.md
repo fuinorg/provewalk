@@ -17,7 +17,8 @@ Flutter and works with **the app as it is shipped**, without a test build. It de
 
 ## How it reads the app
 
-It asks over D-Bus what the app tells screen readers (AT-SPI).
+It asks over D-Bus what the app tells screen readers (AT-SPI). Of a browser it reads the page, not the bars around it.
+Firefox was tried, started with a profile of its own and the page's address.
 
 A Flutter app on Linux stops for 25 seconds whenever somebody asks where one of its elements is, because it asks its own
 window over D-Bus and waits for itself. So `RunningApp` takes the window's part on that bus and answers, and the app

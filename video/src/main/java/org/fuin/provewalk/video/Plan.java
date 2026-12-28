@@ -38,8 +38,8 @@ record Plan(List<Recording.Written> written, List<Double> starts, List<Skipped> 
     record Skipped(double begin, double end, double times) {
     }
 
-    /** A part of the recording of the other screen, whose own times are {@code from} and {@code to}. */
-    record Shown(double begin, double end, double from, double to) {
+    /** A part of the recording of another screen with this name, whose own times are {@code from} and {@code to}. */
+    record Shown(String screen, double begin, double end, double from, double to) {
     }
 
     /**
@@ -68,7 +68,7 @@ record Plan(List<Recording.Written> written, List<Double> starts, List<Skipped> 
             starts.add(begin);
             final double need = BEFORE_SPEECH + scene.speech() + AFTER_SPEECH;
             // Whether the other screen stands still cannot be seen from what is written.
-            scene.spans().stream().filter(span -> !span.waiting && !span.otherScreen)
+            scene.spans().stream().filter(span -> !span.waiting && span.screen == null)
                     .forEach(span -> span.shortenPauses(LONGEST_PAUSE));
             final double watching = scene.spans().stream().filter(span -> !span.waiting).mapToDouble(Span::length).sum();
             final double waiting = scene.spans().stream().filter(span -> span.waiting).mapToDouble(Span::length).sum();
@@ -85,12 +85,12 @@ record Plan(List<Recording.Written> written, List<Double> starts, List<Skipped> 
                 final double start = now;
                 span.written.forEach(each -> written.add(
                         new Recording.Written(start + (each.at() - span.begin) * factor, each.data())));
-                if (away && !span.otherScreen) {
+                if (away && span.screen == null) {
                     returns.add(now);
                 }
-                away = span.otherScreen;
-                if (span.otherScreen) {
-                    shown.add(new Shown(now, now + length, span.begin, span.end));
+                away = span.screen != null;
+                if (span.screen != null) {
+                    shown.add(new Shown(span.screen, now, now + length, span.begin, span.end));
                     span.clicks.forEach(click -> clicks.add(
                             new Span.Click(start + (click.at() - span.begin) * factor, click.point())));
                 }

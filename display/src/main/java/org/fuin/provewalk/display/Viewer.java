@@ -13,7 +13,7 @@ public final class Viewer {
     /** Nobody watches: nothing is recorded, and no time is lost. */
     public static final Viewer NOBODY = new Viewer(Optional.empty(), Duration.ZERO, Duration.ZERO);
 
-    private record Recording(PrintStream marks, Path file) {
+    private record Recording(PrintStream marks, Path file, String turn) {
     }
 
     private final Optional<Recording> recording;
@@ -37,7 +37,23 @@ public final class Viewer {
      * @param reading Time for something to read.
      */
     public static Viewer of(PrintStream marks, Path file, Duration aiming, Duration reading) {
-        return new Viewer(Optional.of(new Recording(marks, file)), aiming, reading);
+        return new Viewer(Optional.of(new Recording(marks, file, RecordingMark.SCREEN)), aiming, reading);
+    }
+
+    /**
+     * The same viewer at one more screen, for a journey that shows several programs with windows. Each has a recording of its
+     * own, whose file has the name of the screen: {@code screen.mkv} becomes {@code screen-browser.mkv}.
+     *
+     * @param name Lower case letters, digits and hyphens.
+     */
+    public Viewer at(String name) {
+        final String turn = RecordingMark.screen(name);
+        return new Viewer(recording.map(present -> new Recording(present.marks(), named(present.file(), name), turn)), aiming,
+                reading);
+    }
+
+    private static Path named(Path file, String name) {
+        return file.resolveSibling(String.valueOf(file.getFileName()).replaceFirst("(\\.[^.]*)?$", "-" + name + "$1"));
     }
 
     /** Receives the recording of the screen. Empty if nobody watches. */
@@ -47,7 +63,7 @@ public final class Viewer {
 
     /** They see the screen from now on. */
     public void turnsToScreen() {
-        mark(RecordingMark.SCREEN);
+        recording.ifPresent(present -> mark(present.turn()));
     }
 
     /** They wait from now on. */

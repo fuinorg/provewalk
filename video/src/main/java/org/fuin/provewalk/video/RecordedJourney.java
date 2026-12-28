@@ -3,9 +3,11 @@ package org.fuin.provewalk.video;
 import java.awt.Point;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.OptionalDouble;
 import java.util.regex.Pattern;
 import org.fuin.provewalk.core.VideoRefusedException;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A recording, divided into the steps of the journey.
@@ -16,15 +18,15 @@ import org.fuin.provewalk.core.VideoRefusedException;
  */
 record RecordedJourney(List<Recording.Written> before, List<List<Span>> steps, OptionalDouble clock) {
 
-    private static final Pattern MARK = Pattern.compile("end|screen|terminal|waiting|watching|clock [0-9]{1,18}"
+    private static final Pattern MARK = Pattern.compile("end|screen( [a-z0-9-]{1,30})?|terminal|waiting|watching|clock [0-9]{1,18}"
             + "|step [0-9]{1,9}|click -?[0-9]{1,9} -?[0-9]{1,9}");
 
     static RecordedJourney of(List<Recording.Event> events) throws VideoRefusedException {
         final List<Recording.Written> before = new ArrayList<>();
         final List<List<Span>> steps = new ArrayList<>();
         OptionalDouble clock = OptionalDouble.empty();
-        boolean otherScreen = false;
-        Span current = new Span(false, false, 0);
+        @Nullable String screen = null;
+        Span current = new Span(false, null, 0);
         for (final Recording.Event event : events) {
             current.end = event.at();
             if (event instanceof Recording.Written written) {
@@ -49,17 +51,18 @@ record RecordedJourney(List<Recording.Written> before, List<List<Span>> steps, O
                         throw new VideoRefusedException("In the recording, step " + words[1] + " follows step " + steps.size());
                     }
                     steps.add(new ArrayList<>());
-                    next = new Span(false, otherScreen, event.at());
+                    next = new Span(false, screen, event.at());
                 }
                 case "screen", "terminal" -> {
-                    if (otherScreen != words[0].equals("screen")) {
-                        otherScreen = !otherScreen;
-                        next = new Span(current.waiting, otherScreen, event.at());
+                    final @Nullable String seen = words[0].equals("terminal") ? null : words.length > 1 ? words[1] : "";
+                    if (!Objects.equals(screen, seen)) {
+                        screen = seen;
+                        next = new Span(current.waiting, screen, event.at());
                     }
                 }
                 case "waiting", "watching" -> {
                     if (current.waiting != words[0].equals("waiting")) {
-                        next = new Span(!current.waiting, otherScreen, event.at());
+                        next = new Span(!current.waiting, screen, event.at());
                     }
                 }
                 default -> throw new IllegalStateException(content);

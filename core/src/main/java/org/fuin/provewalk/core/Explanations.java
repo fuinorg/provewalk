@@ -41,8 +41,8 @@ public final class Explanations {
         return step.typing() == null || step.typing() >= 1;
     }
 
-    /** What the viewer is told about the picture as it is before the step begins. */
-    private record Before(@Nullable String bubble, @Nullable String speech) {
+    /** What the viewer is told before the step begins, about the picture as it is or about one from a file. */
+    private record Before(@Nullable String bubble, @Nullable String speech, @Nullable String picture) {
 
         private boolean complete() {
             return hasText(bubble) && hasText(speech);
@@ -113,10 +113,12 @@ public final class Explanations {
                 throw new InvalidExplanationException(List.of(name + ", step " + (i + 1) + ": a video cannot hide a step yet"));
             }
             if (step.before() != null) {
-                parts.add(new Explanation.Part(i + 1, true, text(step.before().bubble()), text(step.before().speech()), 1));
+                final String picture = step.before().picture();
+                parts.add(new Explanation.Part(i + 1, true, text(step.before().bubble()), text(step.before().speech()), 1,
+                        picture == null ? null : file.resolveSibling(picture)));
             }
             parts.add(new Explanation.Part(i + 1, false, text(step.bubble()), text(step.speech()),
-                    step.typing() == null ? 1 : step.typing()));
+                    step.typing() == null ? 1 : step.typing(), null));
         }
         return new Explanation(text(content.title()), steps.size(), parts);
     }
@@ -152,6 +154,10 @@ public final class Explanations {
             }
             if (!steps.get(i).complete()) {
                 problems.add(name + ", step " + (i + 1) + ": it needs a bubble and speech, or only \"hidden: true\"");
+            }
+            final Before before = steps.get(i).before();
+            if (before != null && before.picture() != null && !Files.isRegularFile(file.resolveSibling(before.picture()))) {
+                problems.add(name + ", step " + (i + 1) + ": there is no picture " + before.picture());
             }
         }
         final List<String> explained = steps.stream().map(step -> String.valueOf(step.step())).toList();

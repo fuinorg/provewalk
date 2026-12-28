@@ -107,6 +107,41 @@ class RecordedRunVideosTest {
     }
 
     @Test
+    void showsAPictureOfAFileBeforeAStep() throws Exception {
+        assumeTrue(Stream.of("ffmpeg", "ffprobe").allMatch(RecordedRunVideosTest::isInstalled), "ffmpeg is not installed");
+        final Path explained = directory.resolve("tour.explain.en.yaml");
+        Files.writeString(explained, Files.readString(explained).replace("  - step: two\n", """
+                  - step: two
+                    before:
+                      bubble: A table
+                      speech: This is a table.
+                      picture: table.png
+                """));
+        paintBlue(100);
+        assertThatThrownBy(() -> make(new ArrayList<>())).as("a picture of another size")
+                .isInstanceOf(VideoRefusedException.class).hasMessageContaining("table.png");
+
+        paintBlue(Pictures.OTHER_HEIGHT);
+        make(new ArrayList<>());
+
+        final int middle = Pictures.HEIGHT / 2;
+        assertThat(ImageIO.read(run.resolve("pictures/tour.en-02.png").toFile()).getRGB(900, middle) & 0xffffff)
+                .as("the picture before the second step").isEqualTo(0x0000ff);
+        assertThat(ImageIO.read(run.resolve("pictures/tour.en-03.png").toFile()).getRGB(900, middle) & 0xffffff)
+                .as("the terminal again").isEqualTo(TerminalScreen.BACKGROUND.getRGB() & 0xffffff);
+    }
+
+    private void paintBlue(int height) throws IOException {
+        final BufferedImage picture = new BufferedImage(Pictures.WIDTH, height, BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < Pictures.WIDTH; x++) {
+                picture.setRGB(x, y, 0x0000ff);
+            }
+        }
+        ImageIO.write(picture, "png", directory.resolve("table.png").toFile());
+    }
+
+    @Test
     void turnsToTheOtherScreenAndBack() throws Exception {
         assumeTrue(Stream.of("ffmpeg", "ffprobe").allMatch(RecordedRunVideosTest::isInstalled), "ffmpeg is not installed");
         // Blue for a second, then green.

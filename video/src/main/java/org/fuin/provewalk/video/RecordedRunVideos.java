@@ -1,5 +1,6 @@
 package org.fuin.provewalk.video;
 
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -79,6 +80,7 @@ public final class RecordedRunVideos implements VideoMaker {
             }
             for (final String language : languages) {
                 final Explanation explanation = Explanations.read(journey, language);
+                final Map<Path, BufferedImage> pictures = pictures(explanation);
                 // Planning changes the recording, so every language reads it anew. It is checked before speech is paid for.
                 RecordedJourney recorded = RecordedJourney.of(Recording.read(out, timing));
                 if (recorded.steps().size() != explanation.steps()) {
@@ -96,7 +98,7 @@ public final class RecordedRunVideos implements VideoMaker {
                     speeches.add(narrator.speak(part.speech()));
                 }
                 final Path video = run.directory().resolve(journey.id() + "." + language + ".mp4");
-                make(run, language, explanation, speeches, recorded, video);
+                make(run, language, explanation, pictures, speeches, recorded, video);
                 progress.accept("video   " + video);
                 videos.add(video);
             }
@@ -104,6 +106,23 @@ public final class RecordedRunVideos implements VideoMaker {
             throw new VideoRefusedException(String.valueOf(ex.getMessage()));
         }
         return videos;
+    }
+
+    /** Reads the pictures that somebody has made for the explanations. */
+    private static Map<Path, BufferedImage> pictures(Explanation explanation) throws IOException, VideoRefusedException {
+        final Map<Path, BufferedImage> pictures = new HashMap<>();
+        for (final Explanation.Part part : explanation.parts()) {
+            final Path file = part.picture();
+            if (file != null) {
+                final BufferedImage picture = ImageIO.read(file.toFile());
+                if (picture == null || picture.getWidth() != Pictures.WIDTH || picture.getHeight() != Pictures.OTHER_HEIGHT) {
+                    throw new VideoRefusedException(file + " is not a picture of " + Pictures.WIDTH + " x "
+                            + Pictures.OTHER_HEIGHT + " pixels");
+                }
+                pictures.put(file, picture);
+            }
+        }
+        return pictures;
     }
 
     /** When nothing moves on each screen but the terminal, in the time of the terminal's recording. */
@@ -129,8 +148,8 @@ public final class RecordedRunVideos implements VideoMaker {
         return recorded.clock().orElseThrow(() -> new VideoRefusedException("The recording does not say what time it was"));
     }
 
-    private static void make(RunFiles run, String language, Explanation explanation, List<Path> speeches,
-            RecordedJourney recorded, Path video) throws IOException, InterruptedException, VideoRefusedException {
+    private static void make(RunFiles run, String language, Explanation explanation, Map<Path, BufferedImage> shown,
+            List<Path> speeches, RecordedJourney recorded, Path video) throws IOException, InterruptedException, VideoRefusedException {
         final List<Explanation.Part> parts = explanation.parts();
         final List<Double> seconds = new ArrayList<>();
         final List<Plan.Scene> scenes = new ArrayList<>();
@@ -153,7 +172,7 @@ public final class RecordedRunVideos implements VideoMaker {
             final List<Double> heard = plan.starts().stream().map(start -> start + Plan.BEFORE_SPEECH).toList();
             try (OtherScreens others = new OtherScreens(run, recorded, plan);
                     Encoder encoder = new Encoder(video, subtitles, chapters, speeches, heard, plan.length(), language)) {
-                draw(explanation, plan, words.skipped(), others, encoder, step -> pictures.resolve(
+                draw(explanation, shown, plan, words.skipped(), others, encoder, step -> pictures.resolve(
                         String.format(Locale.ROOT, "%s-%02d.png", name, step)));
                 encoder.finish();
             }
@@ -168,8 +187,8 @@ public final class RecordedRunVideos implements VideoMaker {
         Path of(int number);
     }
 
-    private static void draw(Explanation explanation, Plan plan, String skipping, OtherScreens others,
-            Encoder encoder, PictureNames names) throws IOException, VideoRefusedException {
+    private static void draw(Explanation explanation, Map<Path, BufferedImage> made, Plan plan, String skipping,
+            OtherScreens others, Encoder encoder, PictureNames names) throws IOException, VideoRefusedException {
         final Pictures pictures = new Pictures(explanation.title());
         final List<Explanation.Part> parts = explanation.parts();
         final long count = Math.round(plan.length() * Encoder.PICTURES_PER_SECOND);
@@ -193,14 +212,20 @@ public final class RecordedRunVideos implements VideoMaker {
                     : new Pictures.Told(parts.get(part).bubble(),
                             (float) Math.min(1, (now - plan.starts().get(part)) / APPEARS),
                             parts.get(part).step() + " / " + explanation.steps(), skipped);
-            final Plan.Shown screen = screenAt(plan, now);
+            final BufferedImage still = part < 0 ? null : made.get(parts.get(part).picture());
+            final Plan.Shown screen = still == null ? screenAt(plan, now) : null;
             final List<Pictures.Ring> rings = plan.clicks().stream()
                     .filter(click -> screen != null && click.screen().equals(screen.screen()))
                     .filter(click -> click.at() <= now && now - click.at() < Pictures.CLICK_SECONDS)
                     .map(click -> new Pictures.Ring((now - click.at()) / Pictures.CLICK_SECONDS, click.point().x, click.point().y))
                     .toList();
-            final List<Object> next = List.of(told, screen == null ? "terminal" : "screen " + screen.screen(), rings);
-            if (screen != null) {
+            final List<Object> next = List.of(told, still != null ? still : screen == null ? "terminal" : "screen " + screen.screen(), rings);
+            if (still != null) {
+                if (!next.equals(shown)) {
+                    pictures.drawOther(still, rings, told);
+                    encoder.turnTo(pictures.picture);
+                }
+            } else if (screen != null) {
                 final OtherScreen other = others.named(screen.screen());
                 final double passed = screen.end() > screen.begin()
                         ? Math.min(1, (now - screen.begin()) / (screen.end() - screen.begin())) : 1;

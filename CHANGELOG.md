@@ -19,5 +19,6 @@ Release notes for Provewalk.
 - CLI surface, and the `provewalk` command with `check`, `run`, `present`, `resume`, and `clean`
 - Video: `provewalk render` makes narrated videos from a recorded run
 - Video: a journey can show several programs with windows, each on a screen of its own
+- Video: an explanation can show a picture of its own before a step
 - Video: a window in which nothing moves is shown only as long as somebody speaks
 - Example project, and a guide for testing your own software and making a video of it

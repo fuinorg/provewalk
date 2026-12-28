@@ -55,7 +55,8 @@ steps:
 - **Bubble:** a few words, readable at a glance.
 - **Speech:** one to three sentences that explain the purpose, not just the click.
 - **Before:** an optional bubble and speech about the picture as it is. It stays until they have ended, and only then the
-  step begins.
+  step begins. With `picture`, the viewer sees a picture of your own meanwhile, such as a table: a PNG file of 1920 x 900
+  pixels beside the explanation.
 - **Typing:** how many times faster than recorded the step may be typed, such as `3`. It gets only as fast as needed to end
   together with the speech.
 - **Zoom:** an optional control or region to enlarge.

@@ -45,6 +45,17 @@ class ExplanationsTest {
     }
 
     @Test
+    void pictureOfAFileIsShownOnlyIfItIsThere() throws Exception {
+        write("j.explain.en.yaml", file(shown(CREATE)
+                + "    before:\n      bubble: Look\n      speech: Look here.\n      picture: sizes.png\n"));
+        assertThat(problems(CREATE)).as("nobody has made it").contains("step 1: there is no picture sizes.png");
+
+        write("sizes.png", "");
+        assertThat(Explanations.read(journey(CREATE), "en").parts()).as("what is told before the step, and the step")
+                .extracting(Explanation.Part::picture).containsExactly(directory.resolve("sizes.png").toAbsolutePath(), null);
+    }
+
+    @Test
     void typingIsNeverSlowerThanRecorded() throws Exception {
         write("j.explain.en.yaml", file(shown(CREATE) + "    typing: 2.5\n"));
         assertThat(Explanations.check(journey(CREATE))).as("faster").containsExactly("en");

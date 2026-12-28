@@ -37,8 +37,8 @@ public final class RunningApp implements AppUi {
     /** Opens only the empty keyring of this session. */
     private static final String KEYRING_PASSWORD = "provewalk";
 
-    /** Between two typed characters. */
-    private static final int KEY_MILLIS = 40;
+    /** Between two typed characters, as somebody types who is quick. An app under load has lost one of them at 40 ms. */
+    private static final int KEY_MILLIS = 100;
 
     /** Between two steps of the wheel. */
     private static final int WHEEL_MILLIS = 50;

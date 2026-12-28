@@ -60,7 +60,7 @@ class RunningAppTest {
         assertThat(directory.resolve("environment")).as("neither the person's screen nor their session").content()
                 .contains("DISPLAY=:7\n", "DBUS_SESSION_BUS_ADDRESS=unix:own\n").doesNotContain("WAYLAND_DISPLAY");
         assertThat(directory.resolve("hand")).as("typed text stays out of the list of processes").content()
-                .contains("mousemove 5 6").contains("type --delay 40 --file -").doesNotContain("secret");
+                .contains("mousemove 5 6").contains("type --delay 100 --file -").doesNotContain("secret");
         assertThat(processes).as("screen, window manager, bus, keyring, and app").hasSize(5)
                 .noneMatch(ProcessHandle::isAlive);
     }

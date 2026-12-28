@@ -99,6 +99,12 @@ public final class Ide implements AutoCloseable {
         viewer.watches();
     }
 
+    /** The person comes back to the IDE from somewhere else, such as a browser. */
+    public void comeBack() {
+        viewer.turnsToScreen();
+        viewer.watches();
+    }
+
     /** Leaves a viewer time to read what the IDE shows. */
     public void read() throws InterruptedException {
         viewer.reads();
@@ -119,6 +125,16 @@ public final class Ide implements AutoCloseable {
         requireNoOtherDialog("");
         timeline.record("ide-action", Map.of("action", id));
         ui.invokeAction(id);
+    }
+
+    /**
+     * Invokes an action that opens a dialog. It returns at once, so what the person does next has to wait for a control of
+     * the dialog.
+     */
+    public void openDialog(String id) throws IdeFailedException, InterruptedException {
+        requireNoOtherDialog("");
+        timeline.record("ide-action", Map.of("action", id));
+        ui.openDialog(id);
     }
 
     /**
@@ -220,7 +236,8 @@ public final class Ide implements AutoCloseable {
             throw new IllegalArgumentException("There is nothing to type into " + control);
         }
         click(control, limit);
-        invokeAction(SELECT_ALL);
+        // The field can be in a dialog, which the click has already accepted.
+        ui.invokeAction(SELECT_ALL);
         timeline.record("type", Map.of("control", control, "text", text));
         ui.type(text);
         await(control, limit, "contains \"" + text + "\"", shown -> shown.text().equals(text));

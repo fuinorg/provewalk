@@ -9,6 +9,8 @@ Release notes for Provewalk.
 - Core: module contract, journey validation, runner, checkpoint, and timeline
 - IntelliJ surface: starts an IDE with the plugins under test and works with it. A presentation records its screen for a video
 - IntelliJ surface: `Ide.fill` replaces the text of a field
+- IntelliJ surface: opens dialogs of the IDE itself, whose controls are found by what a screen reader calls them
+- IntelliJ surface: the IDE has a light look, so that its pictures are easier to read
 - Desktop surface, first for Flutter apps on Linux: works with the app as it is shipped
 - Desktop surface: pastes and types what must not be saved with the run, presses keys, and turns the wheel
 - Desktop surface: reads the page in a browser

@@ -24,10 +24,17 @@ final class IdeProfile {
     static final String HOST = "127.0.0.1";
 
     /**
-     * What makes a picture of the IDE readable in a video: larger code, a difference that gives a line the whole width, and
-     * no balloon in front of anything. Notifications are still listed in the IDE's own window for them.
+     * What makes a picture of the IDE readable in a video: a light look, larger code, a difference that gives a line the
+     * whole width, and no balloon in front of anything. Notifications are still listed in the IDE's own window for them.
      */
     private static final Map<String, String> READABLE = Map.of(
+            "laf.xml", """
+                    <application>
+                      <component name="LafManager" autodetect="false">
+                        <laf themeId="Islands Light" />
+                      </component>
+                    </application>
+                    """,
             "editor-font.xml", """
                     <application>
                       <component name="DefaultFont">

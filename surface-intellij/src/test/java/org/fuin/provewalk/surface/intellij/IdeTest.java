@@ -51,9 +51,11 @@ class IdeTest {
 
         watched.awaitReady(SOON);
         watched.click("ok", SOON);
+        watched.comeBack();
 
-        assertThat(marks.toString(StandardCharsets.UTF_8)).as("it waits, sees the screen, and then the click").isEqualTo(
-                RecordingMark.WAITING + RecordingMark.SCREEN + RecordingMark.WATCHING + RecordingMark.click(120, 210));
+        assertThat(marks.toString(StandardCharsets.UTF_8)).as("it waits, sees the screen, then the click, and comes back").isEqualTo(
+                RecordingMark.WAITING + RecordingMark.SCREEN + RecordingMark.WATCHING + RecordingMark.click(120, 210)
+                        + RecordingMark.SCREEN + RecordingMark.WATCHING);
         assertThat(screen.pointed).as("the pointer moves first").containsExactlyElementsOf(screen.clicks);
     }
 
@@ -120,7 +122,16 @@ class IdeTest {
 
         assertThat(screen.field).as("text of the field").isEqualTo("new");
         assertThat(screen.clicks).as("clicks into the field").hasSize(1);
-        assertThat(events).as("for the video").containsExactly("click 120,210", "ide-action null,null", "type null,null");
+        assertThat(events).as("for the video").containsExactly("click 120,210", "type null,null");
+    }
+
+    @Test
+    void worksInADialogThatItHasOpened() throws Exception {
+        ide.openDialog("Question");
+        ide.fill("field", "new", SOON);
+
+        assertThat(screen.field).as("text of the field in the dialog").isEqualTo("new");
+        assertThatThrownBy(() -> ide.openDialog("Question")).as("a second one behind it").isInstanceOf(IdeFailedException.class);
     }
 
     @Test
@@ -223,6 +234,11 @@ class IdeTest {
         @Override
         public void invokeAction(String id) {
             selected = id.equals("$SelectAll");
+        }
+
+        @Override
+        public void openDialog(String id) {
+            dialogs.add(new Dialog(id, Set.of("field"), List.of()));
         }
 
         @Override

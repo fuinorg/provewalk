@@ -56,6 +56,7 @@ class IdeProfileTest {
 
         assertThat(options.resolve("other.xml")).as("the place of a splitter").content()
                 .contains("{\"keyToString\": {\"a.split\": \"0.2\"}}");
+        assertThat(options.resolve("laf.xml")).as("a light look").content().contains("themeId=\"Islands Light\"");
         assertThat(options.resolve("editor-font.xml")).as("larger code").content().contains("\"FONT_SIZE\" value=\"17\"");
         assertThat(options.resolve("diff.xml")).as("the whole width for a line").content().contains("UnifiedDiffTool");
         assertThat(options.resolve("notifications.xml")).as("no balloons").content().contains("showBalloons=\"false\"");

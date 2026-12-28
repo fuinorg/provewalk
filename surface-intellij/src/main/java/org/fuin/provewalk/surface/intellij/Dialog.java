@@ -7,7 +7,7 @@ import java.util.Set;
  * A dialog that waits for a person.
  *
  * @param title Its title.
- * @param controls Fixed names of the controls in it.
+ * @param controls Names by which the controls in it are found.
  * @param texts The pieces of text it shows.
  */
 public record Dialog(String title, Set<String> controls, List<String> texts) {

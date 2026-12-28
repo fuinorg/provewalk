@@ -19,7 +19,8 @@ public interface IdeUi extends AutoCloseable {
 
     /**
      * The visible controls with a fixed component name. Several can have the same one. The IDE's own controls often have
-     * no name; they are found by the simple name of their class.
+     * no name; they are found by the simple name of their class, or by what a screen reader calls
+     * them, such as the text of a button.
      */
     List<Control> controls(String name) throws IdeFailedException, InterruptedException;
 
@@ -34,6 +35,9 @@ public interface IdeUi extends AutoCloseable {
 
     /** Invokes an action by its identifier, as its shortcut or menu entry would. */
     void invokeAction(String id) throws IdeFailedException, InterruptedException;
+
+    /** Invokes an action that opens a dialog, and does not wait for either. */
+    void openDialog(String id) throws IdeFailedException, InterruptedException;
 
     /** Moves the pointer to a place on the screen. */
     void pointAt(Point point) throws IdeFailedException, InterruptedException;

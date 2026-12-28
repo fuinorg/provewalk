@@ -8,7 +8,7 @@ import java.util.stream.Collectors;
 /**
  * A control that the IDE shows.
  *
- * @param name Its fixed component name, or its class if the IDE gave it none.
+ * @param name Its fixed component name, or its class or what a screen reader calls it if the IDE gave it none.
  * @param enabled Whether a person can use it.
  * @param texts The pieces of text it shows.
  * @param bounds Where it is on the screen.

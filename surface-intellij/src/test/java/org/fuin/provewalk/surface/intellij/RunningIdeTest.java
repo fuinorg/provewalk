@@ -101,13 +101,13 @@ class RunningIdeTest {
     @Test
     void findsOnlyDialogsThatWaitForAPerson() throws Exception {
         final String dialog = "<div class='%s' classhierarchy='javax.swing.JDialog -> java.awt.Dialog' visible='%s' title='%s'>"
-                + "<div name='ok' visible_text='OK'/></div>";
+                + "<div name='ok' visible_text='OK'/><div class='JButton' accessiblename='Merge'/></div>";
         final String components = "<html><div class='IdeFrameImpl' classhierarchy='java.awt.Frame' visible='true'>"
                 + dialog.formatted("MyDialog", "true", "Approve") + dialog.formatted("MyDialog", "false", "Hidden")
                 + dialog.formatted("Splash", "true", "splash") + "</div></html>";
 
         assertThat(RunningIde.dialogs(components.replace("->", "-&gt;"))).as("neither hidden ones nor the splash screen")
-                .containsExactly(new Dialog("Approve", Set.of("ok"), List.of("OK")));
+                .containsExactly(new Dialog("Approve", Set.of("ok", "JButton", "Merge"), List.of("OK")));
     }
 
     private RunningIde start(String toolkit, String behavior) throws Exception {

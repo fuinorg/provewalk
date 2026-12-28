@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.fuin.provewalk.core.Timeline;
@@ -49,6 +50,9 @@ public final class RunningIde implements IdeUi {
     private static final int KEY_MILLIS = 25;
 
     private static final String TREE = CONTROL_TYPES + "fixtures.JTreeTextFixture";
+
+    /** By what a control is found. The last is what a screen reader says, such as the text of a button. */
+    private static final List<String> NAMES = List.of("name", "class", "accessiblename");
 
     private static final String COMPONENT = "java.awt.Component";
 
@@ -237,9 +241,7 @@ public final class RunningIde implements IdeUi {
         final NodeList all = dialog.getElementsByTagName("div");
         for (int i = 0; i < all.getLength(); i++) {
             final Element component = (Element) all.item(i);
-            if (!component.getAttribute("name").isEmpty()) {
-                controls.add(component.getAttribute("name"));
-            }
+            NAMES.stream().map(component::getAttribute).filter(name -> !name.isEmpty()).forEach(controls::add);
             if (!component.getAttribute("visible_text").isBlank()) {
                 texts.add(component.getAttribute("visible_text"));
             }
@@ -352,19 +354,31 @@ public final class RunningIde implements IdeUi {
     public void invokeAction(String id) throws IdeFailedException, InterruptedException {
         requireAlive();
         try (Session session = control.open()) {
-            final Remote manager = remote(session.statically(Dispatcher.EDT, null, ACTIONS, "getInstance"));
-            final Object action = session.on(Dispatcher.EDT, manager, null, ACTIONS, "getAction", id);
-            if (action == null) {
-                throw new IdeFailedException("The IDE has no action \"" + id + "\"");
-            }
-            final Remote result = remote(session.on(Dispatcher.EDT, manager, null, ACTIONS, "tryToExecute", remote(action), null,
-                    null, null, true));
+            final Remote result = execute(session, id, true);
             final String callback = "com.intellij.openapi.util.ActionCallback";
             if (isTrue(session.on(Dispatcher.EDT, result, null, callback, "isRejected"))) {
                 throw new IdeFailedException("The IDE rejected the action \"" + id + "\": "
                         + session.on(Dispatcher.EDT, result, null, callback, "getError"));
             }
         }
+    }
+
+    @Override
+    public void openDialog(String id) throws IdeFailedException, InterruptedException {
+        requireAlive();
+        try (Session session = control.open()) {
+            execute(session, id, false);
+        }
+    }
+
+    /** An action that opens a dialog only returns when the dialog is closed, so there it must not be done now. */
+    private static Remote execute(Session session, String id, boolean now) throws IdeFailedException, InterruptedException {
+        final Remote manager = remote(session.statically(Dispatcher.EDT, null, ACTIONS, "getInstance"));
+        final Object action = session.on(Dispatcher.EDT, manager, null, ACTIONS, "getAction", id);
+        if (action == null) {
+            throw new IdeFailedException("The IDE has no action \"" + id + "\"");
+        }
+        return remote(session.on(Dispatcher.EDT, manager, null, ACTIONS, "tryToExecute", remote(action), null, null, null, now));
     }
 
     @Override
@@ -444,7 +458,8 @@ public final class RunningIde implements IdeUi {
         }
         final String searcher = CONTROL_TYPES + "xpath.XpathSearcher";
         return remotes(session.on(Dispatcher.DEFAULT, session.create(CONTROL, searcher), CONTROL, searcher, "findComponents",
-                "//div[@name='" + name + "' or @class='" + name + "']", null));
+                "//div[" + NAMES.stream().map(attribute -> "@" + attribute + "='" + name + "'").collect(Collectors.joining(" or "))
+                        + "]", null));
     }
 
     private static Remote only(Session session, String name) throws IdeFailedException, InterruptedException {

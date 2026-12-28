@@ -11,11 +11,13 @@ import org.fuin.provewalk.display.VirtualDisplay;
  * @param keyring Keeps secrets for apps. Without one, an app can stand still until its question for it times out.
  * @param busControl Asks whether the keyring is there.
  * @param hand Moves the pointer and types.
+ * @param clipboard Holds text that is pasted. Only an app into which something is pasted needs it.
  */
-record Programs(VirtualDisplay display, String bus, String keyring, String busControl, String hand) {
+record Programs(VirtualDisplay display, String bus, String keyring, String busControl, String hand,
+        String clipboard) {
 
     static final Programs INSTALLED = new Programs(VirtualDisplay.INSTALLED, "dbus-daemon", "gnome-keyring-daemon", "gdbus",
-            "xdotool");
+            "xdotool", "xclip");
 
     List<String> names() {
         return List.of(display.server(), display.windowManager(), display.recorder(), bus, keyring, busControl, hand);

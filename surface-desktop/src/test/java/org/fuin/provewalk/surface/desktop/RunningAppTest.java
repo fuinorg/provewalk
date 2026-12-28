@@ -60,6 +60,20 @@ class RunningAppTest {
     }
 
     @Test
+    void pastesThroughTheClipboardOfTheSession() throws Exception {
+        try (RunningApp app = start("exec sleep 300", Viewer.NOBODY)) {
+            app.paste("10.1.2.3");
+            app.turnWheel(-3);
+        }
+
+        assertThat(directory.resolve("clipboard")).as("what is pasted").content().isEqualTo("10.1.2.3");
+        assertThat(directory.resolve("clipboard-call")).as("the text stays out of the list of processes").content()
+                .doesNotContain("10.1");
+        assertThat(directory.resolve("hand")).as("the key that pastes, and the wheel").content()
+                .contains("key ctrl+v").contains("click --repeat 3 --delay 50 4");
+    }
+
+    @Test
     void recordsItsScreenAndEndsTheRecordingProperly() throws Exception {
         final Path file = directory.resolve("screen.mkv");
 
@@ -89,7 +103,8 @@ class RunningAppTest {
         final Programs programs = new Programs(
                 new VirtualDisplay(script("screen", "echo 7\nexec sleep 300"), script("windows", "exec sleep 300"), recorder),
                 script("bus", "echo unix:own\nexec sleep 300"), script("keyring", "cat > /dev/null\nexec sleep 300"),
-                script("bus-control", "exit 0"), script("hand", "echo \"$@\" >> '" + directory + "/hand'; cat > /dev/null"));
+                script("bus-control", "exit 0"), script("hand", "echo \"$@\" >> '" + directory + "/hand'; cat > /dev/null"),
+                script("clipboard", "echo \"$@\" > '" + directory + "/clipboard-call'; cat > '" + directory + "/clipboard'"));
         return RunningApp.start(List.of(script("app", app)), directory.resolve("session"), timeline, viewer, programs, this::open);
     }
 

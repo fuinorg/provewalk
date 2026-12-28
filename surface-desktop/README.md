@@ -5,9 +5,12 @@ Flutter and works with **the app as it is shipped**, without a test build. It de
 [display](../display).
 
 - `RunningApp` starts the app on a virtual display with a D-Bus session and an open, empty keyring of its own. It needs Linux,
-  `Xvfb`, `openbox`, `dbus-daemon`, `gnome-keyring-daemon`, `gdbus`, `xdotool`, and the package `at-spi2-core`.
+  `Xvfb`, `openbox`, `dbus-daemon`, `gnome-keyring-daemon`, `gdbus`, `xdotool`, and the package `at-spi2-core`. Pasting
+  also needs `xclip`.
 - `App` waits for what a person waits for, clicks only what stands still and can be used, and records every click with its
   position.
+- What must not be saved with a run goes through `pasteUnsaved` and `enterUnsaved`: neither the timeline nor a failure names it.
+  A picture or a video still shows what the app shows.
 - `Element` is what the app tells a screen reader: a role, a label, a value, and a place. **What has no accessible name cannot
   be found**, so a journey also shows what is missing for people who use a screen reader.
 - For a project's own tests, `AppUi` is the interface to replace.

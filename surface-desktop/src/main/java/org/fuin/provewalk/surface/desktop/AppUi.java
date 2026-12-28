@@ -27,6 +27,12 @@ public interface AppUi extends AutoCloseable {
     /** Types text where the cursor is. */
     void type(String text) throws IOException, AppFailedException, InterruptedException;
 
+    /** Puts text into the clipboard of the session and pastes it where the cursor is. */
+    void paste(String text) throws IOException, AppFailedException, InterruptedException;
+
+    /** Turns the wheel where the pointer is: down for a positive number of steps, and up for a negative one. */
+    void turnWheel(int steps) throws IOException, AppFailedException, InterruptedException;
+
     /** Presses keys together, such as {@code ctrl+a}. */
     void press(String keys) throws IOException, AppFailedException, InterruptedException;
 

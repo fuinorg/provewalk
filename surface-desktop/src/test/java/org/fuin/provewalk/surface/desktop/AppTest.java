@@ -31,6 +31,9 @@ class AppTest {
 
     private final Screen screen = new Screen();
 
+    /** What the timeline contains. */
+    private final List<String> saved = new ArrayList<>();
+
     @Test
     void clicksOnlyWhatStandsStill() throws Exception {
         screen.looks.add(List.of(button("Start", 10)));
@@ -114,6 +117,52 @@ class AppTest {
     }
 
     @Test
+    void pastesATextWithoutSavingIt() throws Exception {
+        screen.looks.add(List.of(field("Address", "")));
+
+        app(Viewer.NOBODY).pasteUnsaved("the address", Element.field("Address"), "10.1.2.3", SOON);
+
+        assertThat(screen.done).as("the old text is replaced at once").containsExactly("point 20,15", "click", "press ctrl+a",
+                "paste 10.1.2.3");
+        assertThat(saved).as("timeline").anyMatch(event -> event.contains("the address"))
+                .noneMatch(event -> event.contains("10.1.2.3"));
+    }
+
+    @Test
+    void aFailureDoesNotSayWhatWasPasted() {
+        screen.looks.add(List.of(field("Address", "")));
+        screen.takesText = false;
+
+        assertThatThrownBy(() -> app(Viewer.NOBODY).pasteUnsaved("the address", Element.field("Address"), "10.1.2.3", NEVER))
+                .as("a failure is saved with the run").isInstanceOf(AppFailedException.class)
+                .hasMessageContaining("the address contains what was pasted").hasMessageNotContaining("10.1.2.3");
+    }
+
+    @Test
+    void entersAPasswordWithoutSavingIt() throws Exception {
+        app(Viewer.NOBODY).enterUnsaved("the new password", "hidden");
+
+        assertThat(screen.done).as("what the app gets").containsExactly("type hidden", "press Return");
+        assertThat(saved).as("timeline").hasSize(1).noneMatch(event -> event.contains("hidden"));
+    }
+
+    @Test
+    void pressesKeysOneAfterTheOther() throws Exception {
+        app(Viewer.NOBODY).press("Tab", "space");
+
+        assertThat(screen.done).as("keys").containsExactly("press Tab", "press space");
+    }
+
+    @Test
+    void turnsTheWheelOverAnElement() throws Exception {
+        screen.looks.add(List.of(field("List", "")));
+
+        app(Viewer.NOBODY).turnWheel("the list", Element.field("List"), 12, SOON);
+
+        assertThat(screen.done).as("the app scrolls what is under the pointer").containsExactly("point 20,15", "wheel 12");
+    }
+
+    @Test
     void tellsARecordingWhatTheViewerSees() throws Exception {
         screen.looks.add(List.of(button("Start\nnow", 10)));
         final ByteArrayOutputStream marks = new ByteArrayOutputStream();
@@ -128,7 +177,7 @@ class AppTest {
     }
 
     private App app(Viewer viewer) {
-        return new App(screen, (event, details) -> { }, directory, viewer, Duration.ofMillis(1));
+        return new App(screen, (event, details) -> saved.add(event + " " + details), directory, viewer, Duration.ofMillis(1));
     }
 
     private static Element button(String label, int y) {
@@ -181,6 +230,20 @@ class AppTest {
                 looks.clear();
                 looks.add(List.of(field("", text)));
             }
+        }
+
+        @Override
+        public void paste(String text) {
+            done.add("paste " + text);
+            if (takesText) {
+                looks.clear();
+                looks.add(List.of(field("", text)));
+            }
+        }
+
+        @Override
+        public void turnWheel(int steps) {
+            done.add("wheel " + steps);
         }
 
         @Override

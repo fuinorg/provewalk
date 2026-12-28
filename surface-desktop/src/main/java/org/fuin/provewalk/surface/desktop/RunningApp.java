@@ -40,6 +40,9 @@ public final class RunningApp implements AppUi {
     /** Between two typed characters. */
     private static final int KEY_MILLIS = 40;
 
+    /** Between two steps of the wheel. */
+    private static final int WHEEL_MILLIS = 50;
+
     private static final int POINTER_STEPS = 25;
 
     private static final double POINTER_STEP_SECONDS = 0.016;
@@ -74,6 +77,11 @@ public final class RunningApp implements AppUi {
     /** Programs that must be installed besides the app. */
     public static List<String> programs() {
         return Programs.INSTALLED.names();
+    }
+
+    /** The program that must also be installed if something is pasted into the app. */
+    public static String clipboardProgram() {
+        return Programs.INSTALLED.clipboard();
     }
 
     /**
@@ -182,6 +190,23 @@ public final class RunningApp implements AppUi {
     @Override
     public void type(String text) throws IOException, AppFailedException, InterruptedException {
         hand(text, List.of("type", "--delay", Integer.toString(KEY_MILLIS), "--file", "-"));
+    }
+
+    /** The text does not reach the command line, where every process could read it. */
+    @Override
+    public void paste(String text) throws IOException, AppFailedException, InterruptedException {
+        requireAlive();
+        final ProcessBuilder clipboard = new ProcessBuilder(programs.clipboard(), "-selection", "clipboard", "-in");
+        VirtualDisplay.useOnly(display, clipboard);
+        // It goes on in the background, and ends with the screen.
+        run(clipboard, text);
+        press("ctrl+v");
+    }
+
+    @Override
+    public void turnWheel(int steps) throws IOException, AppFailedException, InterruptedException {
+        hand("", List.of("click", "--repeat", Integer.toString(Math.abs(steps)), "--delay", Integer.toString(WHEEL_MILLIS),
+                steps < 0 ? "4" : "5"));
     }
 
     @Override

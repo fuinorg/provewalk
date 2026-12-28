@@ -133,6 +133,52 @@ public final class App implements AutoCloseable {
                 element -> element.role().equals(Element.FIELD) && element.value().equals(text), limit);
     }
 
+    /**
+     * Clicks a field and pastes a text that must not be saved with the run, such as an address, and waits until the field
+     * shows it. Neither the timeline nor a failure contains the text. The app itself decides what it shows on the screen.
+     */
+    public void pasteUnsaved(String what, Predicate<Element> field, String text, Duration limit)
+            throws IOException, AppFailedException, InterruptedException {
+        click(what, field, limit);
+        ui.press(SELECT_ALL);
+        timeline.record("paste", Map.of("control", what));
+        ui.paste(text);
+        await(what + " contains what was pasted",
+                element -> element.role().equals(Element.FIELD) && element.value().equals(text), limit);
+    }
+
+    /**
+     * Types a text that must not be saved with the run, such as a password, where the cursor is, and then the key Return.
+     *
+     * @param what Describes it. The timeline contains only this.
+     */
+    public void enterUnsaved(String what, String text) throws IOException, AppFailedException, InterruptedException {
+        timeline.record("type", Map.of("control", what));
+        ui.type(text);
+        ui.press("Return");
+    }
+
+    /** Presses keys one after the other, such as {@code Tab} and {@code ctrl+a}. What has the focus gets them. */
+    public void press(String... keys) throws IOException, AppFailedException, InterruptedException {
+        for (final String key : keys) {
+            timeline.record("press", Map.of("keys", key));
+            ui.press(key);
+        }
+    }
+
+    /**
+     * Turns the wheel over an element, such as a page that is longer than the screen.
+     *
+     * @param steps Down for a positive number, and up for a negative one.
+     */
+    public void turnWheel(String what, Predicate<Element> over, int steps, Duration limit)
+            throws IOException, AppFailedException, InterruptedException {
+        final Point point = await(what, over, limit).center();
+        timeline.record("wheel", Map.of("control", what, "steps", steps));
+        ui.pointAt(point);
+        ui.turnWheel(steps);
+    }
+
     /** Leaves a viewer time to read what the app shows. */
     public void read() throws InterruptedException {
         viewer.reads();

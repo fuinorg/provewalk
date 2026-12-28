@@ -41,6 +41,9 @@ public interface IdeUi extends AutoCloseable {
     /** Clicks at a place on the screen. */
     void click(Point point) throws IdeFailedException, InterruptedException;
 
+    /** Types a text at the pace of a person who types fast, into what has the focus. */
+    void type(String text) throws IdeFailedException, InterruptedException;
+
     /** Saves a picture of the screen as a PNG file. */
     void screenshot(Path file) throws IOException, IdeFailedException, InterruptedException;
 

@@ -113,6 +113,31 @@ class IdeTest {
     }
 
     @Test
+    void replacesWhatIsInAField() throws Exception {
+        screen.field = "old";
+
+        ide.fill("field", "new", SOON);
+
+        assertThat(screen.field).as("text of the field").isEqualTo("new");
+        assertThat(screen.clicks).as("clicks into the field").hasSize(1);
+        assertThat(events).as("for the video").containsExactly("click 120,210", "ide-action null,null", "type null,null");
+    }
+
+    @Test
+    void refusesToFillAFieldWithNothing() {
+        assertThatThrownBy(() -> ide.fill("field", "", SOON)).as("the empty text").isInstanceOf(IllegalArgumentException.class);
+        assertThat(screen.clicks).as("clicks").isEmpty();
+    }
+
+    @Test
+    void noticesThatAFieldDidNotTakeTheText() {
+        screen.readOnly = true;
+
+        assertThatThrownBy(() -> ide.fill("field", "new", NEVER)).as("the field").isInstanceOf(IdeFailedException.class)
+                .hasMessageContaining("contains \"new\": does not hold");
+    }
+
+    @Test
     void opensRowsUntilTheWantedOneAppears() throws Exception {
         ide.unfold("tree", SOON, "c", row -> row.text().equals("c"));
 
@@ -148,6 +173,12 @@ class IdeTest {
 
         private int enabledAfter;
 
+        private String field = "";
+
+        private boolean selected;
+
+        private boolean readOnly;
+
         @Override
         public boolean isReady() {
             readyLooks++;
@@ -162,6 +193,10 @@ class IdeTest {
         @Override
         public List<Control> controls(String name) {
             looks++;
+            if (name.equals("field")) {
+                return List.of(new Control(name, true, List.of(new Control.Text(field, new Point(102, 208))),
+                        new Rectangle(100, 200, 40, 20)));
+            }
             return name.equals("missing") ? List.of() : List.of(new Control(name, looks >= enabledAfter,
                     List.of(new Control.Text("OK", new Point(102, 208))), new Rectangle(100, 200, 40, 20)));
         }
@@ -187,7 +222,7 @@ class IdeTest {
 
         @Override
         public void invokeAction(String id) {
-            // Nothing happens.
+            selected = id.equals("$SelectAll");
         }
 
         @Override
@@ -198,6 +233,13 @@ class IdeTest {
         @Override
         public void click(Point point) {
             clicks.add(point);
+        }
+
+        @Override
+        public void type(String text) {
+            if (!readOnly) {
+                field = selected ? text : field + text;
+            }
         }
 
         @Override

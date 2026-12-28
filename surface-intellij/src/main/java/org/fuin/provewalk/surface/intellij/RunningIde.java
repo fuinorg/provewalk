@@ -45,6 +45,9 @@ public final class RunningIde implements IdeUi {
     /** How long the IDE may take to open all rows of a tree. */
     private static final int EXPAND_MILLIS = 10_000;
 
+    /** Between two typed characters. */
+    private static final int KEY_MILLIS = 25;
+
     private static final String TREE = CONTROL_TYPES + "fixtures.JTreeTextFixture";
 
     private static final String COMPONENT = "java.awt.Component";
@@ -378,6 +381,18 @@ public final class RunningIde implements IdeUi {
         try (Session session = control.open()) {
             session.on(Dispatcher.DEFAULT, robot(session), CONTROL, ROBOT, "click", point,
                     control.constant("RemoteMouseButton", "LEFT"));
+        }
+    }
+
+    @Override
+    public void type(String text) throws IdeFailedException, InterruptedException {
+        requireAlive();
+        try (Session session = control.open()) {
+            final Remote robot = robot(session);
+            for (final int character : text.codePoints().toArray()) {
+                session.on(Dispatcher.DEFAULT, robot, CONTROL, ROBOT, "enterText", Character.toString(character));
+                Thread.sleep(KEY_MILLIS);
+            }
         }
     }
 

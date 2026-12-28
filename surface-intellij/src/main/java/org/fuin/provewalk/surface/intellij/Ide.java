@@ -42,6 +42,9 @@ public final class Ide implements AutoCloseable {
     /** From the first pixel of a text to a place at which a click surely hits it. */
     private static final int INTO_TEXT = 5;
 
+    /** Selects everything in the text field that has the focus. */
+    private static final String SELECT_ALL = "$SelectAll";
+
     private final IdeUi ui;
 
     private final Timeline timeline;
@@ -205,6 +208,22 @@ public final class Ide implements AutoCloseable {
         final Point point = at(found, text).orElseThrow();
         point.translate(INTO_TEXT, 0);
         click(control, text, point, found.bounds());
+    }
+
+    /**
+     * Clicks a text field, replaces what is in it, and waits until it shows the new text.
+     *
+     * @param text At least one character: without a key, the old text would stay.
+     */
+    public void fill(String control, String text, Duration limit) throws IdeFailedException, InterruptedException {
+        if (text.isEmpty()) {
+            throw new IllegalArgumentException("There is nothing to type into " + control);
+        }
+        click(control, limit);
+        invokeAction(SELECT_ALL);
+        timeline.record("type", Map.of("control", control, "text", text));
+        ui.type(text);
+        await(control, limit, "contains \"" + text + "\"", shown -> shown.text().equals(text));
     }
 
     private static Optional<Point> at(Control control, String text) {

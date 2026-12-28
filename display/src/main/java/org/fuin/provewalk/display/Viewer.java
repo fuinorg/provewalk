@@ -13,7 +13,7 @@ public final class Viewer {
     /** Nobody watches: nothing is recorded, and no time is lost. */
     public static final Viewer NOBODY = new Viewer(Optional.empty(), Duration.ZERO, Duration.ZERO);
 
-    private record Recording(PrintStream marks, Path file, String turn) {
+    private record Recording(PrintStream marks, Path main, Path file, String turn) {
     }
 
     private final Optional<Recording> recording;
@@ -37,7 +37,7 @@ public final class Viewer {
      * @param reading Time for something to read.
      */
     public static Viewer of(PrintStream marks, Path file, Duration aiming, Duration reading) {
-        return new Viewer(Optional.of(new Recording(marks, file, RecordingMark.SCREEN)), aiming, reading);
+        return new Viewer(Optional.of(new Recording(marks, file, file, RecordingMark.SCREEN)), aiming, reading);
     }
 
     /**
@@ -48,8 +48,8 @@ public final class Viewer {
      */
     public Viewer at(String name) {
         final String turn = RecordingMark.screen(name);
-        return new Viewer(recording.map(present -> new Recording(present.marks(), named(present.file(), name), turn)), aiming,
-                reading);
+        return new Viewer(recording.map(present -> new Recording(present.marks(), present.main(),
+                named(present.main(), name), turn)), aiming, reading);
     }
 
     private static Path named(Path file, String name) {

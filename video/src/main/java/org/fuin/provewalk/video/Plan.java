@@ -1,5 +1,6 @@
 package org.fuin.provewalk.video;
 
+import java.awt.Point;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -15,7 +16,7 @@ import java.util.List;
  * @param length Length of the video.
  */
 record Plan(List<Recording.Written> written, List<Double> starts, List<Skipped> skipped, List<Shown> otherScreen,
-        List<Double> returns, List<Span.Click> clicks, double length) {
+        List<Double> returns, List<Clicked> clicks, double length) {
 
     /** The picture stands this long before somebody speaks. */
     static final double BEFORE_SPEECH = 0.4;
@@ -42,6 +43,10 @@ record Plan(List<Recording.Written> written, List<Double> starts, List<Skipped> 
     record Shown(String screen, double begin, double end, double from, double to) {
     }
 
+    /** A click on the screen with this name. */
+    record Clicked(String screen, double at, Point point) {
+    }
+
     /**
      * What is to be seen while something is explained.
      *
@@ -60,7 +65,7 @@ record Plan(List<Recording.Written> written, List<Double> starts, List<Skipped> 
         final List<Skipped> skipped = new ArrayList<>();
         final List<Shown> shown = new ArrayList<>();
         final List<Double> returns = new ArrayList<>();
-        final List<Span.Click> clicks = new ArrayList<>();
+        final List<Clicked> clicks = new ArrayList<>();
         double now = BEFORE_FIRST;
         boolean away = false;
         for (final Scene scene : scenes) {
@@ -89,10 +94,11 @@ record Plan(List<Recording.Written> written, List<Double> starts, List<Skipped> 
                     returns.add(now);
                 }
                 away = span.screen != null;
-                if (span.screen != null) {
-                    shown.add(new Shown(span.screen, now, now + length, span.begin, span.end));
+                final String screen = span.screen;
+                if (screen != null) {
+                    shown.add(new Shown(screen, now, now + length, span.begin, span.end));
                     span.clicks.forEach(click -> clicks.add(
-                            new Span.Click(start + (click.at() - span.begin) * factor, click.point())));
+                            new Clicked(screen, start + (click.at() - span.begin) * factor, click.point())));
                 }
                 if (span.waiting && factor < TOLD) {
                     skipped.add(new Skipped(now, now + length, 1 / factor));

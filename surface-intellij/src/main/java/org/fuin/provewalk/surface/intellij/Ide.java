@@ -128,8 +128,8 @@ public final class Ide implements AutoCloseable {
     }
 
     /**
-     * Invokes an action that opens a dialog. It returns at once, so what the person does next has to wait for a control of
-     * the dialog.
+     * Invokes an action that opens a dialog. It returns at once, so what the person does next has to wait for a control that
+     * only this dialog has. A control named by its class, such as {@code JButton}, says nothing about which dialog it is.
      */
     public void openDialog(String id) throws IdeFailedException, InterruptedException {
         requireNoOtherDialog("");

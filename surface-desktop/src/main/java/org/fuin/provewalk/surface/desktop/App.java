@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.fuin.provewalk.core.Timeline;
@@ -103,6 +104,12 @@ public final class App implements AutoCloseable {
      */
     public void click(String what, Predicate<Element> wanted, Duration limit)
             throws IOException, AppFailedException, InterruptedException {
+        click(what, wanted, limit, Element::label);
+    }
+
+    /** @param told What the timeline says about the element. */
+    private void click(String what, Predicate<Element> wanted, Duration limit, Function<Element, String> told)
+            throws IOException, AppFailedException, InterruptedException {
         final @Nullable Element[] before = new Element[1];
         final Element found = look(() -> disabled(before[0]) ? what + ": shown, but could not be used"
                 : what + " stands still: not seen", limit, elements -> {
@@ -114,7 +121,7 @@ public final class App implements AutoCloseable {
         });
         final Point point = found.center();
         final Rectangle bounds = found.bounds();
-        timeline.record("click", Map.of("control", what, "text", found.label(), "x", point.x, "y", point.y,
+        timeline.record("click", Map.of("control", what, "text", told.apply(found), "x", point.x, "y", point.y,
                 "bounds", List.of(bounds.x, bounds.y, bounds.width, bounds.height)));
         ui.pointAt(point);
         viewer.seesClick(point);
@@ -139,7 +146,8 @@ public final class App implements AutoCloseable {
      */
     public void pasteUnsaved(String what, Predicate<Element> field, String text, Duration limit)
             throws IOException, AppFailedException, InterruptedException {
-        click(what, field, limit);
+        // The label can contain what is in the field.
+        click(what, field, limit, element -> "");
         ui.press(SELECT_ALL);
         timeline.record("paste", Map.of("control", what));
         ui.paste(text);

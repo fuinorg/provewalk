@@ -100,6 +100,18 @@ class PlanTest {
     }
 
     @Test
+    void aClickBelongsToItsScreen() throws Exception {
+        wrote(0, RecordingMark.step(1) + RecordingMark.screen("window"));
+        wrote(4, RecordingMark.click(7, 9));
+        wrote(0.1, RecordingMark.screen("browser"));
+        wrote(5, RecordingMark.click(1, 2));
+        wrote(1, RecordingMark.END);
+
+        assertThat(plan(1, 1).clicks()).as("so that its ring is not drawn on the next one").extracting(Plan.Clicked::screen)
+                .containsExactly("window", "browser");
+    }
+
+    @Test
     void readsMarksInTheMiddleOfWhatWasWrittenAndAcrossWritings() throws Exception {
         final String mark = RecordingMark.step(1);
         wrote(1, "before" + mark.substring(0, 5));

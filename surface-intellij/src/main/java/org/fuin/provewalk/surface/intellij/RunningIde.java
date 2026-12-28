@@ -453,12 +453,13 @@ public final class RunningIde implements IdeUi {
     }
 
     private static List<Remote> find(Session session, String name) throws IdeFailedException, InterruptedException {
-        if (name.contains("'")) {
+        final String quote = name.contains("'") ? "\"" : "'";
+        if (name.contains(quote)) {
             throw new IllegalArgumentException("Not a component name: " + name);
         }
         final String searcher = CONTROL_TYPES + "xpath.XpathSearcher";
         return remotes(session.on(Dispatcher.DEFAULT, session.create(CONTROL, searcher), CONTROL, searcher, "findComponents",
-                "//div[" + NAMES.stream().map(attribute -> "@" + attribute + "='" + name + "'").collect(Collectors.joining(" or "))
+                "//div[" + NAMES.stream().map(attribute -> "@" + attribute + "=" + quote + name + quote).collect(Collectors.joining(" or "))
                         + "]", null));
     }
 

@@ -7,6 +7,7 @@ import java.awt.Point;
 import java.awt.Rectangle;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -129,6 +130,15 @@ class AppTest {
     }
 
     @Test
+    void doesNotSaveWhatTheFieldContainedBefore() throws Exception {
+        screen.looks.add(List.of(field("Address 10.1.2.3", "10.1.2.3")));
+
+        app(Viewer.NOBODY).pasteUnsaved("the address", element -> element.label().startsWith("Address"), "10.1.2.3", SOON);
+
+        assertThat(saved).as("timeline").isNotEmpty().noneMatch(event -> event.contains("10.1.2.3"));
+    }
+
+    @Test
     void aFailureDoesNotSayWhatWasPasted() {
         screen.looks.add(List.of(field("Address", "")));
         screen.takesText = false;
@@ -136,6 +146,14 @@ class AppTest {
         assertThatThrownBy(() -> app(Viewer.NOBODY).pasteUnsaved("the address", Element.field("Address"), "10.1.2.3", NEVER))
                 .as("a failure is saved with the run").isInstanceOf(AppFailedException.class)
                 .hasMessageContaining("the address contains what was pasted").hasMessageNotContaining("10.1.2.3");
+    }
+
+    @Test
+    void everyScreenHasARecordingNamedAfterItAlone() {
+        final Viewer viewer = Viewer.of(new PrintStream(OutputStream.nullOutputStream(), true, StandardCharsets.UTF_8),
+                directory.resolve("screen.mkv"), Duration.ZERO, Duration.ZERO);
+
+        assertThat(viewer.at("ide").at("browser").file()).as("the file").contains(directory.resolve("screen-browser.mkv"));
     }
 
     @Test

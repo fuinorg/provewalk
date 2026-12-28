@@ -167,6 +167,7 @@ public final class RecordedRunVideos implements VideoMaker {
                             parts.get(part).step() + " / " + explanation.steps(), skipped);
             final Plan.Shown screen = screenAt(plan, now);
             final List<Pictures.Ring> rings = plan.clicks().stream()
+                    .filter(click -> screen != null && click.screen().equals(screen.screen()))
                     .filter(click -> click.at() <= now && now - click.at() < Pictures.CLICK_SECONDS)
                     .map(click -> new Pictures.Ring((now - click.at()) / Pictures.CLICK_SECONDS, click.point().x, click.point().y))
                     .toList();

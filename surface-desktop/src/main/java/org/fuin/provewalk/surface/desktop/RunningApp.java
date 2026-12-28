@@ -149,7 +149,7 @@ public final class RunningApp implements AppUi {
         }
         // The app would otherwise be the first to ask, and the bus would start another keyring for it.
         run(inSession(display, bus, List.of(programs.busControl(), "wait", "--session", "--timeout", "10",
-                "org.freedesktop.secrets")), "");
+                "org.freedesktop.secrets")), "", programs.limit());
     }
 
     private static ProcessBuilder inSession(String display, String bus, List<String> command) {
@@ -199,7 +199,7 @@ public final class RunningApp implements AppUi {
         final ProcessBuilder clipboard = new ProcessBuilder(programs.clipboard(), "-selection", "clipboard", "-in");
         VirtualDisplay.useOnly(display, clipboard);
         // It goes on in the background, and ends with the screen.
-        run(clipboard, text);
+        run(clipboard, text, programs.limit());
         press("ctrl+v");
     }
 
@@ -243,7 +243,8 @@ public final class RunningApp implements AppUi {
         command.addAll(arguments);
         final ProcessBuilder builder = new ProcessBuilder(command);
         VirtualDisplay.useOnly(display, builder);
-        run(builder, input);
+        // Typing takes its time for every character.
+        run(builder, input, programs.limit().plusMillis(3L * KEY_MILLIS * input.length()));
     }
 
     private void requireAlive() throws AppFailedException {
@@ -253,14 +254,23 @@ public final class RunningApp implements AppUi {
         }
     }
 
-    private static void run(ProcessBuilder builder, String input) throws IOException, InterruptedException {
+    private static void run(ProcessBuilder builder, String input, Duration limit) throws IOException, InterruptedException {
         final Process program = builder.redirectOutput(Redirect.DISCARD).redirectError(Redirect.INHERIT).start();
-        try (OutputStream out = program.getOutputStream()) {
-            out.write(input.getBytes(StandardCharsets.UTF_8));
+        try {
+            try (OutputStream out = program.getOutputStream()) {
+                out.write(input.getBytes(StandardCharsets.UTF_8));
+            }
+            if (!program.waitFor(limit.toMillis(), TimeUnit.MILLISECONDS)) {
+                throw new IOException(builder.command().get(0) + " did not end within " + limit.toSeconds() + " s");
+            }
+        } finally {
+            // Also after an interruption. What a program leaves in the background after its end goes on.
+            if (program.isAlive()) {
+                Processes.tree(program.toHandle()).forEach(ProcessHandle::destroyForcibly);
+            }
         }
-        final int exitCode = program.waitFor();
-        if (exitCode != 0) {
-            throw new IOException(builder.command().get(0) + " ended with exit code " + exitCode);
+        if (program.exitValue() != 0) {
+            throw new IOException(builder.command().get(0) + " ended with exit code " + program.exitValue());
         }
     }
 

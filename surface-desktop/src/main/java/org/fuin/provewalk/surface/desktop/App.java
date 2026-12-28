@@ -106,8 +106,11 @@ public final class App implements AutoCloseable {
         click(what, wanted, limit, Element::label);
     }
 
-    /** @param told What the timeline says about the element. */
-    private void click(String what, Predicate<Element> wanted, Duration limit, Function<Element, String> told)
+    /**
+     * @param told What the timeline says about the element.
+     * @return Where it was clicked.
+     */
+    private Point click(String what, Predicate<Element> wanted, Duration limit, Function<Element, String> told)
             throws IOException, AppFailedException, InterruptedException {
         final @Nullable Element[] before = new Element[1];
         final Element found = look(() -> disabled(before[0]) ? what + ": shown, but could not be used"
@@ -125,6 +128,7 @@ public final class App implements AutoCloseable {
         ui.pointAt(point);
         viewer.seesClick(point);
         ui.click();
+        return point;
     }
 
     /** Clicks a field, replaces what is in it, and waits until it shows the new text. */
@@ -146,12 +150,13 @@ public final class App implements AutoCloseable {
     public void pasteUnsaved(String what, Predicate<Element> field, String text, Duration limit)
             throws IOException, AppFailedException, InterruptedException {
         // The label can contain what is in the field.
-        click(what, field, limit, element -> "");
+        final Point clicked = click(what, field, limit, element -> "");
         ui.press(SELECT_ALL);
         timeline.record("paste", Map.of("control", what));
         ui.paste(text);
-        await(what + " contains what was pasted",
-                element -> element.role().equals(Element.FIELD) && element.value().equals(text), limit);
+        // Another field can contain the same text.
+        await(what + " contains what was pasted", element -> element.role().equals(Element.FIELD)
+                && element.bounds().contains(clicked) && element.value().equals(text), limit);
     }
 
     /**

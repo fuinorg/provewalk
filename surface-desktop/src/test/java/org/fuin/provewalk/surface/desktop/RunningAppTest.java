@@ -17,6 +17,7 @@ import org.fuin.provewalk.core.Timeline;
 import org.fuin.provewalk.display.Viewer;
 import org.fuin.provewalk.display.VirtualDisplay;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 /** Starts real processes that stand in for the app and the programs of its session. */
@@ -26,6 +27,11 @@ class RunningAppTest {
     private Path directory;
 
     private boolean closed;
+
+    /** What the program for the clipboard does, or empty for one that works. */
+    private String clipboard = "";
+
+    private Duration limit = Duration.ofSeconds(20);
 
     private final List<ProcessHandle> processes = new ArrayList<>();
 
@@ -74,6 +80,21 @@ class RunningAppTest {
     }
 
     @Test
+    @Timeout(60)
+    void stopsAProgramThatDoesNotEnd() throws Exception {
+        clipboard = "echo $$ > '" + directory + "/clipboard-process'\nexec sleep 300";
+        limit = Duration.ofSeconds(2);
+
+        try (RunningApp app = start("exec sleep 300", Viewer.NOBODY)) {
+            assertThatThrownBy(() -> app.paste("10.1.2.3")).as("the run would stand still").isInstanceOf(IOException.class)
+                    .hasMessageContaining("clipboard did not end within 2 s").hasMessageNotContaining("10.1");
+        }
+
+        final long process = Long.parseLong(Files.readString(directory.resolve("clipboard-process")).strip());
+        assertThat(ProcessHandle.of(process).filter(ProcessHandle::isAlive)).as("it was ended").isEmpty();
+    }
+
+    @Test
     void recordsItsScreenAndEndsTheRecordingProperly() throws Exception {
         final Path file = directory.resolve("screen.mkv");
 
@@ -104,7 +125,8 @@ class RunningAppTest {
                 new VirtualDisplay(script("screen", "echo 7\nexec sleep 300"), script("windows", "exec sleep 300"), recorder),
                 script("bus", "echo unix:own\nexec sleep 300"), script("keyring", "cat > /dev/null\nexec sleep 300"),
                 script("bus-control", "exit 0"), script("hand", "echo \"$@\" >> '" + directory + "/hand'; cat > /dev/null"),
-                script("clipboard", "echo \"$@\" > '" + directory + "/clipboard-call'; cat > '" + directory + "/clipboard'"));
+                script("clipboard", clipboard.isEmpty() ? "echo \"$@\" > '" + directory + "/clipboard-call'; cat > '"
+                        + directory + "/clipboard'" : clipboard), limit);
         return RunningApp.start(List.of(script("app", app)), directory.resolve("session"), timeline, viewer, programs, this::open);
     }
 

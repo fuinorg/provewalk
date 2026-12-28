@@ -237,7 +237,7 @@ class RecordedRunVideosTest {
                 .flatMapToInt(java.util.Arrays::stream).filter(rgb -> (rgb & 0xffffff) == 0xef6b73).count();
     }
 
-    private static boolean isInstalled(String program) {
+    static boolean isInstalled(String program) {
         return Stream.of(System.getenv("PATH").split(File.pathSeparator)).anyMatch(each -> Files.isExecutable(Path.of(each, program)));
     }
 }

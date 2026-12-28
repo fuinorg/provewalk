@@ -51,8 +51,7 @@ final class Media {
                     "-vf", "freezedetect=noise=" + STILL + ":duration=" + Plan.LONGEST_PAUSE + ",metadata=print:file=-",
                     "-an", "-f", "null", "/dev/null"))
                     .redirectError(ProcessBuilder.Redirect.INHERIT).redirectOutput(answer.toFile()));
-            if (!process.waitFor(STILLS_LIMIT.toSeconds(), TimeUnit.SECONDS)) {
-                process.destroyForcibly();
+            if (!ends(process, STILLS_LIMIT)) {
                 throw new VideoRefusedException("ffmpeg does not come to an end with " + file);
             }
             if (process.exitValue() != 0) {
@@ -85,8 +84,7 @@ final class Media {
                     List.of("ffprobe", "-v", "error", "-show_entries", entry, "-of", "csv=p=0", file.toString()))
                     .redirectError(ProcessBuilder.Redirect.INHERIT).redirectOutput(answer.toFile()));
             process.getOutputStream().close();
-            if (!process.waitFor(LIMIT.toSeconds(), TimeUnit.SECONDS)) {
-                process.destroyForcibly();
+            if (!ends(process, LIMIT)) {
                 throw new VideoRefusedException("ffprobe does not come to an end with " + file);
             }
             final int exitCode = process.exitValue();
@@ -101,6 +99,15 @@ final class Media {
             throw new VideoRefusedException("ffprobe cannot read " + file + ": " + text);
         } finally {
             Files.deleteIfExists(answer);
+        }
+    }
+
+    /** Waits for the end of a program. It does not go on after the limit or an interruption. */
+    private static boolean ends(Process process, Duration limit) throws InterruptedException {
+        try {
+            return process.waitFor(limit.toSeconds(), TimeUnit.SECONDS);
+        } finally {
+            process.destroyForcibly();
         }
     }
 

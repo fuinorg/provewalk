@@ -149,6 +149,17 @@ class AppTest {
     }
 
     @Test
+    void doesNotTakeAnotherFieldForTheOneItPastedInto() {
+        screen.looks.add(List.of(field("Address", ""),
+                new Element(Element.FIELD, "Backup address", "10.1.2.3", new Rectangle(10, 50, 20, 10), Set.of("editable"))));
+        screen.takesText = false;
+
+        assertThatThrownBy(() -> app(Viewer.NOBODY).pasteUnsaved("the address", Element.field("Address"), "10.1.2.3", NEVER))
+                .as("the address is still empty").isInstanceOf(AppFailedException.class)
+                .hasMessageContaining("the address contains what was pasted");
+    }
+
+    @Test
     void everyScreenHasARecordingNamedAfterItAlone() {
         final Viewer viewer = Viewer.of(new PrintStream(OutputStream.nullOutputStream(), true, StandardCharsets.UTF_8),
                 directory.resolve("screen.mkv"), Duration.ZERO, Duration.ZERO);

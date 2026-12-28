@@ -393,9 +393,16 @@ public final class RunningIde implements IdeUi {
     public void open(Path file, int line) throws IOException, IdeFailedException, InterruptedException {
         requireAlive();
         final Process opening = command.command(launcher, "--line", String.valueOf(line), file.toString()).start();
-        if (!opening.waitFor(OPEN_LIMIT.toSeconds(), TimeUnit.SECONDS)) {
-            opening.destroyForcibly();
-            throw new IdeFailedException("The IDE did not open " + file + " within " + OPEN_LIMIT.toSeconds() + " s");
+        processes.add(opening);
+        try {
+            if (!opening.waitFor(OPEN_LIMIT.toSeconds(), TimeUnit.SECONDS)) {
+                throw new IdeFailedException("The IDE did not open " + file + " within " + OPEN_LIMIT.toSeconds() + " s");
+            }
+        } finally {
+            // Also after an interruption, and with what it has started.
+            if (opening.isAlive()) {
+                Processes.tree(opening.toHandle()).forEach(ProcessHandle::destroyForcibly);
+            }
         }
         if (opening.exitValue() != 0) {
             throw new IdeFailedException("The IDE did not open " + file + " but ended with exit code " + opening.exitValue());

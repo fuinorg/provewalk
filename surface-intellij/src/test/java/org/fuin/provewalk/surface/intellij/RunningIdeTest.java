@@ -19,6 +19,7 @@ import org.fuin.provewalk.core.Timeline;
 import org.fuin.provewalk.display.Viewer;
 import org.fuin.provewalk.display.VirtualDisplay;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 /** Starts real processes that stand in for the IDE and its screen. The remote connection is real. */
@@ -73,6 +74,40 @@ class RunningIdeTest {
     }
 
     @Test
+    @Timeout(120)
+    void leavesNothingBehindWhenOpeningAFileIsInterrupted() throws Exception {
+        final Path started = directory.resolve("opening");
+        final Path launcher = script("bin/idea", "if [ \"$1\" = --line ]; then\n  sleep 300 &\n  echo $$ $! > '" + started
+                + ".new'\n  mv '" + started + ".new' '" + started + "'\n  wait\nfi\n" + standIn(OWN_SCREEN, ""));
+
+        try (RunningIde ide = start(launcher, Viewer.NOBODY)) {
+            final Thread person = new Thread(() -> {
+                try {
+                    ide.open(directory.resolve("Example.java"), 3);
+                } catch (IOException | IdeFailedException | InterruptedException ex) {
+                    // The interruption is what is tested.
+                }
+            });
+            person.start();
+            while (Files.notExists(started)) {
+                Thread.sleep(50);
+            }
+            final List<ProcessHandle> opening = Stream.of(Files.readString(started).strip().split(" "))
+                    .flatMap(pid -> ProcessHandle.of(Long.parseLong(pid)).stream()).toList();
+            assertThat(opening).as("the command and what it started").hasSize(2);
+
+            person.interrupt();
+            person.join();
+
+            final long end = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+            while (opening.stream().anyMatch(ProcessHandle::isAlive) && System.nanoTime() < end) {
+                Thread.sleep(50);
+            }
+            assertThat(opening).as("while the IDE is still open").noneMatch(ProcessHandle::isAlive);
+        }
+    }
+
+    @Test
     void stopsAnIdeThatDoesNotEnd() throws Exception {
         final RunningIde ide = start(OWN_SCREEN, "stuck");
 
@@ -115,10 +150,13 @@ class RunningIdeTest {
     }
 
     private RunningIde start(String toolkit, String behavior, Viewer viewer) throws Exception {
+        return start(script("bin/idea", standIn(toolkit, behavior)), viewer);
+    }
+
+    private static String standIn(String toolkit, String behavior) {
         final String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-        return start(script("bin/idea", "exec '" + java + "' @\"$IDEA_VM_OPTIONS\" -cp '"
-                + System.getProperty("java.class.path") + "' " + StandInIde.class.getName() + " " + toolkit + " '" + behavior
-                + "'"), viewer);
+        return "exec '" + java + "' @\"$IDEA_VM_OPTIONS\" -cp '" + System.getProperty("java.class.path") + "' "
+                + StandInIde.class.getName() + " " + toolkit + " '" + behavior + "'";
     }
 
     private RunningIde start(Path launcher, Viewer viewer) throws Exception {

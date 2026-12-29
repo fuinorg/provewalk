@@ -212,6 +212,12 @@ class RecordedRunVideosTest {
         assertThatThrownBy(() -> make(new ArrayList<>())).as("a stopped run that was cleaned up")
                 .isInstanceOf(VideoRefusedException.class).hasMessageContaining("has not passed");
         checkpoint("PASSED");
+        final Path explained = directory.resolve("tour.explain.en.yaml");
+        final String text = Files.readString(explained);
+        Files.writeString(explained, text + "    switched: true\n");
+        assertThatThrownBy(() -> make(new ArrayList<>())).as("an explanation of a screen that is not shown")
+                .isInstanceOf(VideoRefusedException.class).hasMessageContaining("Step 2 shows no other screen");
+        Files.writeString(explained, text);
         Files.delete(run.resolve("recording.timing"));
         assertThatThrownBy(() -> make(new ArrayList<>())).as("a run that was not recorded")
                 .isInstanceOf(VideoRefusedException.class).hasMessageContaining("recording.timing is missing");

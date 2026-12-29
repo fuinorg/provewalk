@@ -91,6 +91,12 @@ public final class RecordedRunVideos implements VideoMaker {
                     stills = stills(run, recorded);
                 }
                 recorded = recorded.divided(stills);
+                for (final Explanation.Part part : explanation.parts()) {
+                    if (part.switched() && scene(part, recorded, 0).beforeSwitch() == 0) {
+                        throw new VideoRefusedException("Step " + part.step()
+                                + " shows no other screen, so its explanation cannot begin with one");
+                    }
+                }
                 final Narrator narrator = Narrator.of(explanations, language, providers,
                         run.directory().toAbsolutePath().resolveSibling("speech"));
                 final List<Path> speeches = new ArrayList<>();
@@ -156,9 +162,7 @@ public final class RecordedRunVideos implements VideoMaker {
         for (int i = 0; i < parts.size(); i++) {
             final Explanation.Part part = parts.get(i);
             seconds.add(Media.length(speeches.get(i)));
-            // Nothing is written while the picture before a step is explained.
-            scenes.add(new Plan.Scene(part.before() ? List.of() : recorded.steps().get(part.step() - 1), seconds.get(i),
-                    part.typing()));
+            scenes.add(scene(part, recorded, seconds.get(i)));
         }
         final Plan plan = Plan.of(recorded.before(), scenes);
         final Words words = WORDS.getOrDefault(language, OTHERS);
@@ -179,6 +183,12 @@ public final class RecordedRunVideos implements VideoMaker {
         } finally {
             Files.deleteIfExists(chapters);
         }
+    }
+
+    /** Nothing is written while the picture before a step is explained. */
+    private static Plan.Scene scene(Explanation.Part part, RecordedJourney recorded, double speech) {
+        return new Plan.Scene(part.before() ? List.of() : recorded.steps().get(part.step() - 1), speech, part.typing(),
+                part.switched());
     }
 
     /** Names the file that shows the end of an explanation. */

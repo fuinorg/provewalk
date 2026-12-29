@@ -20,5 +20,6 @@ Release notes for Provewalk.
 - Video: `provewalk render` makes narrated videos from a recorded run
 - Video: a journey can show several programs with windows, each on a screen of its own
 - Video: an explanation can show a picture of its own before a step
+- Video: an explanation can begin with the screen that its step opens
 - Video: a window in which nothing moves is shown only as long as somebody speaks
 - Example project, and a guide for testing your own software and making a video of it

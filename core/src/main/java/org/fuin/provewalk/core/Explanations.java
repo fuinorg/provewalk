@@ -27,11 +27,12 @@ public final class Explanations {
 
     /** What the viewer is told about a sentence, or that the sentence is hidden. */
     private record Explained(@Nullable String step, @Nullable Before before, @Nullable String bubble,
-            @Nullable String speech, @Nullable String zoom, @Nullable Double typing, boolean hidden) {
+            @Nullable String speech, @Nullable String zoom, @Nullable Double typing, boolean switched,
+            boolean hidden) {
 
         private boolean complete() {
             return hidden
-                    ? before == null && bubble == null && speech == null && zoom == null && typing == null
+                    ? before == null && bubble == null && speech == null && zoom == null && typing == null && !switched
                     : hasText(bubble) && hasText(speech) && (before == null || before.complete());
         }
     }
@@ -115,10 +116,10 @@ public final class Explanations {
             if (step.before() != null) {
                 final String picture = step.before().picture();
                 parts.add(new Explanation.Part(i + 1, true, text(step.before().bubble()), text(step.before().speech()), 1,
-                        picture == null ? null : file.resolveSibling(picture)));
+                        false, picture == null ? null : file.resolveSibling(picture)));
             }
             parts.add(new Explanation.Part(i + 1, false, text(step.bubble()), text(step.speech()),
-                    step.typing() == null ? 1 : step.typing(), null));
+                    step.typing() == null ? 1 : step.typing(), step.switched(), null));
         }
         return new Explanation(text(content.title()), steps.size(), parts);
     }

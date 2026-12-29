@@ -26,9 +26,10 @@ public record Explanation(String title, int steps, List<Part> parts) {
      * @param bubble What the viewer reads.
      * @param speech What the viewer hears.
      * @param typing How many times faster than recorded the step may be typed.
+     * @param switched Whether it begins only when the step shows another screen than the one before.
      * @param picture The file of a picture that the viewer sees meanwhile, or null for what was recorded.
      */
     public record Part(int step, boolean before, String bubble, String speech, double typing,
-            @Nullable Path picture) {
+            boolean switched, @Nullable Path picture) {
     }
 }

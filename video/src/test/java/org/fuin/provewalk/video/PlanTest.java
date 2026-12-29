@@ -60,12 +60,33 @@ class PlanTest {
         wrote(1, RecordingMark.END);
 
         final RecordedJourney recorded = recorded();
-        final Plan plan = Plan.of(recorded.before(), List.of(new Plan.Scene(recorded.steps().get(0), 8, 1),
-                new Plan.Scene(recorded.steps().get(1), 1, 1)));
+        final Plan plan = Plan.of(recorded.before(), List.of(new Plan.Scene(recorded.steps().get(0), 8, 1, false),
+                new Plan.Scene(recorded.steps().get(1), 1, 1, false)));
 
         assertThat(plan.starts()).as("the begin of both explanations").hasSize(2);
         assertThat(plan.starts().get(1)).as("the second one waits for the first").isEqualTo(1 + 0.4 + 8 + 0.9, EXACT);
         assertThat(plan.skipped()).as("nothing is skipped").isEmpty();
+    }
+
+    @Test
+    void explanationBeginsWithTheOtherScreen() throws Exception {
+        wrote(0, RecordingMark.step(1) + RecordingMark.screen("ide"));
+        wrote(4, RecordingMark.step(2) + RecordingMark.WAITING);
+        wrote(9, RecordingMark.screen("browser") + RecordingMark.WATCHING);
+        wrote(6, RecordingMark.END);
+
+        final RecordedJourney recorded = recorded();
+        final Plan plan = Plan.of(recorded.before(), List.of(new Plan.Scene(recorded.steps().get(0), 2, 1, false),
+                new Plan.Scene(recorded.steps().get(1), 7, 1, true)));
+
+        final Plan.Shown browser = plan.otherScreen().get(plan.otherScreen().size() - 1);
+        assertThat(browser.screen()).as("the last screen").isEqualTo("browser");
+        assertThat(plan.starts().get(1)).as("the explanation").isEqualTo(browser.begin(), EXACT);
+        assertThat(browser.begin()).as("the wait is short").isEqualTo(1 + 4 + 1.5, EXACT);
+        assertThat(plan.skipped()).as("the viewer is told").singleElement()
+                .satisfies(skipped -> assertThat(skipped.times()).as("how many times faster").isEqualTo(6, EXACT));
+        assertThat(plan.length()).as("the picture stays for the whole speech")
+                .isEqualTo(browser.begin() + 0.4 + 7 + 0.9 + 1.5, EXACT);
     }
 
     @Test
@@ -109,8 +130,8 @@ class PlanTest {
         // Something moves until 1 s and between 6 s and 7 s.
         final RecordedJourney recorded = recorded().divided(
                 Map.of("", List.of(new Span.Still(1, 6), new Span.Still(7, Double.MAX_VALUE))));
-        final Plan silent = Plan.of(recorded.before(), List.of(new Plan.Scene(recorded.steps().get(0), 0.1, 1)));
-        final Plan told = Plan.of(recorded.before(), List.of(new Plan.Scene(recorded.steps().get(0), 8.7, 1)));
+        final Plan silent = Plan.of(recorded.before(), List.of(new Plan.Scene(recorded.steps().get(0), 0.1, 1, false)));
+        final Plan told = Plan.of(recorded.before(), List.of(new Plan.Scene(recorded.steps().get(0), 8.7, 1, false)));
 
         assertThat(silent.length()).as("1 s, 1.5 s to the click, 1.5 s after it, 1 s, and 1.5 s")
                 .isEqualTo(1 + 6.5 + 1.5, EXACT);
@@ -181,7 +202,7 @@ class PlanTest {
 
     private Plan plan(double speech, double typing) throws Exception {
         final RecordedJourney recorded = recorded();
-        return Plan.of(recorded.before(), List.of(new Plan.Scene(recorded.steps().get(0), speech, typing)));
+        return Plan.of(recorded.before(), List.of(new Plan.Scene(recorded.steps().get(0), speech, typing, false)));
     }
 
     private RecordedJourney recorded() throws Exception {

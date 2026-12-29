@@ -65,6 +65,17 @@ class ExplanationsTest {
     }
 
     @Test
+    void explanationMayBeginWithTheScreenOfItsStep() throws Exception {
+        write("j.explain.en.yaml", file(shown(CREATE) + "    switched: true\n"));
+        assertThat(Explanations.read(journey(CREATE), "en").parts()).as("with the screen")
+                .extracting(Explanation.Part::switched).containsExactly(true);
+
+        write("j.explain.en.yaml", file(shown(CREATE)));
+        assertThat(Explanations.read(journey(CREATE), "en").parts()).as("with the step")
+                .extracting(Explanation.Part::switched).containsExactly(false);
+    }
+
+    @Test
     void journeyNeedsNoExplanation() throws Exception {
         assertThat(Explanations.check(journey(CREATE))).as("languages").isEmpty();
     }

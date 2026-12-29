@@ -59,6 +59,9 @@ steps:
   pixels beside the explanation.
 - **Typing:** how many times faster than recorded the step may be typed, such as `3`. It gets only as fast as needed to end
   together with the speech.
+- **Switched:** with `switched: true`, bubble and speech begin only when the step shows another screen than the one before,
+  such as a browser that has to start first. The wait until then takes at most 1.5 seconds. Without it, they begin with the
+  step, which fits a speech that announces the switch.
 - **Zoom:** an optional control or region to enlarge.
 - **The file repeats every sentence in the order of the journey.** A changed, moved, new, or removed sentence is an error in
   `provewalk check`, and `provewalk present` does not start. A changed sentence is shown beside the old one, so that

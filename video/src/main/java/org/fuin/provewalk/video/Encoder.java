@@ -87,6 +87,7 @@ final class Encoder implements AutoCloseable {
         if (process.exitValue() != 0) {
             throw new VideoRefusedException("ffmpeg ended with exit code " + process.exitValue());
         }
+        SubtitleTrack.turnOff(unfinished);
         Files.move(unfinished, video, StandardCopyOption.ATOMIC_MOVE);
     }
 

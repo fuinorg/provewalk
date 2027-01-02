@@ -99,6 +99,7 @@ class RecordedRunVideosTest {
         assertThat(Media.length(videos.get(0))).as("two explanations with their pauses").isEqualTo(1 + 2 * 2.3 + 1.5, offset(0.1));
         assertThat(run.resolve("tour.en.srt")).as("the subtitles").content()
                 .startsWith("1\n00:00:01,400 --> ").contains("\nThis is one.\n", "\nIt is short.\n", "\nThis is two.\n");
+        assertThat(enabledSubtitles(videos.get(0))).as("the viewer turns the subtitles on").isEqualTo("0");
         assertThat(run.resolveSibling("speech")).as("the kept speech").isDirectoryContaining("glob:**.mp3");
         final BufferedImage first = ImageIO.read(run.resolve("pictures/tour.en-01.png").toFile());
         final BufferedImage second = ImageIO.read(run.resolve("pictures/tour.en-02.png").toFile());
@@ -129,6 +130,15 @@ class RecordedRunVideosTest {
                 .as("the picture before the second step").isEqualTo(0x0000ff);
         assertThat(ImageIO.read(run.resolve("pictures/tour.en-03.png").toFile()).getRGB(900, middle) & 0xffffff)
                 .as("the terminal again").isEqualTo(TerminalScreen.BACKGROUND.getRGB() & 0xffffff);
+    }
+
+    /** What {@code ffprobe} says: 1 if a player shows the subtitles by itself, nothing without subtitles. */
+    private static String enabledSubtitles(Path video) throws Exception {
+        final Process process = new ProcessBuilder("ffprobe", "-v", "error", "-select_streams", "s", "-show_entries",
+                "stream_disposition=default", "-of", "csv=p=0", video.toString()).redirectErrorStream(true).start();
+        final String said = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
+        assertThat(process.waitFor()).as("ffprobe: %s", said).isZero();
+        return said;
     }
 
     private void paintBlue(int height) throws IOException {

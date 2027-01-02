@@ -40,7 +40,8 @@ Where nothing moves, the picture stays until the speech has ended, and 1.5 secon
 
 A journey with several such screens gives each a name with `Viewer.at(name)`. Its recording is then `recording-<name>.mkv`.
 
-The explanation stands above the picture, since players show subtitles at the bottom. That part of the video stays empty.
+Subtitles are off until the viewer turns them on. The explanation stands above the picture, since players show them at the
+bottom. That part of the video stays empty.
 
 ## Good to know
 
